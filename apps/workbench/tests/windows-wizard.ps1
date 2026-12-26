@@ -76,16 +76,21 @@ if (Test-Path $legacy) { throw '需要空白测试用户' }
 New-Item $legacy -Force | Out-Null
 try {
     Set-ItemProperty $legacy DisplayVersion '0.3.2'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $setup = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
     $welcome = Wait-WizardPage $setup '欢迎安装'
     if (!$welcome.Contains('更改位置') -or !$welcome.Contains($folder) -or !$welcome.Contains('旧网页版 0.3.2')) {
         throw "安装位置或旧版提示不符 $welcome"
     }
-    Write-Host "安装前目录已存在" (Test-Path $folder)
     [Wizard]::Next($setup.MainWindowHandle)
     $null = Wait-WizardPage $setup '立即打开工作台' 180
+    # Leave the launch checkbox at its default. Only the installer may start the app.
+    $finish = Get-Date
     [Wizard]::Next($setup.MainWindowHandle)
     if (!$setup.WaitForExit(30000) -or $setup.ExitCode -ne 0) { throw '安装失败' }
+    $timer.Stop()
+    Write-Host "交互首装毫秒" $timer.ElapsedMilliseconds
+    & "$PSScriptRoot/windows-start.ps1" -Stage '首装默认打开' -Since $finish
     $link = Join-Path ([Environment]::GetFolderPath('Desktop')) '出海改编工作台（桌面版）.lnk'
     $target = Get-InstalledLinkTarget $link
     if ($target -ne (Join-Path $folder 'ScriptAdapt.exe')) { throw "桌面入口异常 $target" }
@@ -94,8 +99,10 @@ try {
     foreach ($label in '打开已安装','修复安装','卸载桌面版',$folder) {
         if (!$page.Contains($label)) { throw "缺少 $label，实际 $page" }
     }
+    $open = Get-Date
     [Wizard]::Next($again.MainWindowHandle)
     if (!$again.WaitForExit(20000)) { throw '再次打开安装器未直接进入工作台' }
+    & "$PSScriptRoot/windows-start.ps1" -Stage '同版打开' -Since $open
 } finally {
     Remove-Item $legacy
 }
