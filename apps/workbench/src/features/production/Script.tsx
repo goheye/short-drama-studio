@@ -1,5 +1,5 @@
 import { useFeedbackEpisode } from '../feedback/Feedback.tsx'
-import { Render } from './Render.tsx'
+import { ManuscriptReview } from './ManuscriptReview.tsx'
 import { Polish } from '../assistant/Polish.tsx'
 import { useAssistant } from '../assistant/Assistant.tsx'
 import { useEffect, useState, useRef, useMemo } from 'react'
@@ -47,6 +47,7 @@ export function Script({
     [msg, notify] = useState(''),
     [fallback, manual] = useState(''),
     [focus, mark] = useState(() => Number(sessionStorage.getItem(bookmark))),
+    [outline, showOutline] = useState(false),
     [issues, showIssues] = useState(false)
   const container = useRef<HTMLDivElement>(null)
   const all = plan.map!.filter((m) => m.no !== null)
@@ -161,38 +162,51 @@ export function Script({
     }
   }
   const ready = data.checked && !data.problems?.length
+  const actions = (
+    <div className="flex title scriptActions">
+      <h1>{archived ? '历史剧本' : '剧本'}</h1>
+      <span className="tag">
+        蓝本 V{plan.number} · 已保存 {count} / {all.length} 集
+      </span>
+      {!archived && ready && (
+        <div
+          className="notice checkedStatus"
+          title={
+            data.editedAfterCheck ? '结构已校验，可按需再次核对承接。' : '可以抽查、手动调整或直接交付。'
+          }
+        >
+          {data.editedAfterCheck ? '核对后已修改' : '已完成集中核对'}
+        </div>
+      )}
+      <span className="right" />
+      {!archived && (problemCount > 0 || !!data.resolved?.length) && (
+        <button className={problemCount ? 'issueButton' : ''} onClick={() => showIssues(true)}>
+          <ListChecks />
+          {problemCount ? '待核对 ' + problemCount + ' 项' : '已核实 ' + data.resolved?.length + ' 项'}
+        </button>
+      )}
+
+      {!archived &&
+        !pending &&
+        (count! < all.length ? (
+          <button disabled={busy} className="primary" onClick={() => run({ type: 'write' })}>
+            {count || data.run?.error ? '继续处理剩余 ' + (all.length - count!) + ' 集' : '开始正式写作'}
+          </button>
+        ) : (
+          <>
+            <button disabled={busy} onClick={() => run({ type: 'check' })}>
+              核对承接
+            </button>
+            <button disabled={!ready} className="primary" onClick={deliver}>
+              查看交付 <ArrowRight />
+            </button>
+          </>
+        ))}
+    </div>
+  )
   return (
     <>
-      <div className="flex title">
-        <h1>{archived ? '历史剧本' : '剧本'}</h1>
-        <span className="tag">
-          蓝本 V{plan.number} · 已保存 {count} / {all.length} 集
-        </span>
-        <span className="right" />
-        {!archived && (problemCount > 0 || !!data.resolved?.length) && (
-          <button className={problemCount ? 'issueButton' : ''} onClick={() => showIssues(true)}>
-            <ListChecks />
-            {problemCount ? '待核对 ' + problemCount + ' 项' : '已核实 ' + data.resolved?.length + ' 项'}
-          </button>
-        )}
-
-        {!archived &&
-          !pending &&
-          (count! < all.length ? (
-            <button disabled={busy} className="primary" onClick={() => run({ type: 'write' })}>
-              {count || data.run?.error ? '继续处理剩余 ' + (all.length - count!) + ' 集' : '开始正式写作'}
-            </button>
-          ) : (
-            <>
-              <button disabled={busy} onClick={() => run({ type: 'check' })}>
-                核对承接
-              </button>
-              <button disabled={!ready} className="primary" onClick={deliver}>
-                查看交付 <ArrowRight />
-              </button>
-            </>
-          ))}
-      </div>
+      {!s && actions}
       {!archived && (
         <>
           {data.run && <ProgressPanel key={data.run.key} data={data} run={run} busy={busy} />}
@@ -249,13 +263,6 @@ export function Script({
               </div>
             </Dialog>
           )}
-          {ready && (
-            <div className="notice">
-              {data.editedAfterCheck
-                ? '集中核对后有手动调整。结构已校验，可按需再次核对承接。'
-                : '已完成集中核对。可以抽查、手动调整或直接交付。'}
-            </div>
-          )}
         </>
       )}
       {!!msg && (
@@ -263,107 +270,100 @@ export function Script({
           {msg}
         </div>
       )}
-      <div className="layout scriptLayout">
-        <aside className="paper">
-          <div className="heading">
-            <b>剧集目录</b>
+      {!scripts.length && !pending && !data.run?.error && (
+        <article className="paper pad prep">
+          <h2>蓝本已确认</h2>
+          <p>按已确认的蓝本展开动作、神态、对白和镜头。写完一集就能查看，全部保存后自动核对承接与伏笔。</p>
+        </article>
+      )}
+      {s && (
+        <ManuscriptReview
+          {...{
+            actions,
+            s,
+            plan,
+            run,
+            archived,
+            scripts,
+            blocks,
+            container,
+            selection,
+            copy,
+            openEpisode,
+            error,
+            pager,
+          }}
+          disabled={!!pending || busy}
+          directory={
+            <div ref={index} className="indexList">
+              {all.map((m) => (
+                <button
+                  key={m.no}
+                  className={'entry ' + (m.no === focus ? 'selected' : '')}
+                  disabled={!available.has(m.no!)}
+                  aria-current={m.no === focus ? 'page' : undefined}
+                  onClick={() => openEpisode(m.no!)}
+                >
+                  第 {m.no} 集 {available.has(m.no!) ? <Check /> : <small>待完成</small>}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <div className="flex manuscriptHead">
+            <h2>第 {s.no} 集</h2>
+            <small>
+              原第 {s.original} 集{s.manual && ' · 已手改'}
+            </small>
+            <button onClick={() => showOutline(true)}>大纲与来源</button>
+            <small>
+              {blocks.length} 场 · {rows.flat().filter((t) => t.kind === 'dialogue').length} 句对白
+            </small>
+            {!archived && (
+              <>
+                <button disabled={!!pending || busy} className="right" onClick={() => choose(s)}>
+                  <PenLine />
+                  编辑
+                </button>
+                <button className="primary" onClick={() => copy(rows)}>
+                  <Copy />
+                  复制整集
+                </button>
+              </>
+            )}
           </div>
-          <div ref={index} className="indexList">
-            {all.map((m) => (
-              <button
-                key={m.no}
-                className={'entry ' + (m.no === focus ? 'selected' : '')}
-                disabled={!available.has(m.no!)}
-                aria-current={m.no === focus ? 'page' : undefined}
-                onClick={() => openEpisode(m.no!)}
-              >
-                第 {m.no} 集 {available.has(m.no!) ? <Check /> : <small>待完成</small>}
-              </button>
-            ))}
-          </div>
-        </aside>
-        <div className="reader" ref={container} onCopy={selection}>
-          {!scripts.length && !pending && !data.run?.error && (
-            <article className="paper pad prep">
-              <h2>蓝本已确认</h2>
-              <p>
-                按已确认的蓝本展开动作、神态、对白和镜头。写完一集就能查看，全部保存后自动核对承接与伏笔。
-              </p>
-            </article>
-          )}
-          {s && (
-            <article className="paper pad" key={s.no} id={'script-' + s.no}>
-              <div className="flex">
-                <h2>第 {s.no} 集</h2>
-                <small>
-                  原第 {s.original} 集{s.manual && ' · 已手改'}
-                </small>
-                {pager}
-                {!archived && (
-                  <>
-                    <button disabled={!!pending || busy} className="right" onClick={() => choose(s)}>
-                      <PenLine />
-                      编辑
-                    </button>
-                    <button className="primary" onClick={() => copy(rows)}>
-                      <Copy />
-                      复制整集
-                    </button>
-                  </>
-                )}
-              </div>
+          {outline && (
+            <Dialog close={() => showOutline(false)}>
+              <h2>本集大纲与写作信息</h2>
               <div className="flex">
                 <small className="provenance">
                   最近完成的写作任务 ·{' '}
                   {executionText(data.executions?.filter((e) => e.phase === 'write').at(-1))}
                 </small>
               </div>
-              <details>
-                <summary>对照本集大纲</summary>
-                <p>{plan.items.find((e) => e.id === 'e' + s.original)?.text}</p>
-              </details>
-              {!archived && (
-                <>
-                  <small className="copyHint">
-                    选一句对白或一段描述可引用、试写。可跨段复制，部分台词会带上说话人和完整台词。
-                  </small>
-                  <Polish
-                    key={s.no}
-                    script={s}
-                    plan={plan}
-                    root={container}
-                    run={run}
-                    disabled={!!pending || busy || !!edit}
-                  />
-                </>
-              )}
-              {blocks.map((block, i) => (
-                <section className="passage" key={i}>
-                  {!archived && (
-                    <button
-                      className="link sceneCopy"
-                      aria-label={'复制第 ' + s.no + ' 集第 ' + (i + 1) + ' 场'}
-                      onClick={() => copy(block.map((part) => part.tokens))}
-                    >
-                      <Copy />
-                      复制本场
-                    </button>
-                  )}
-                  {block.map(({ tokens }, j) => (
-                    <p className="copytext" data-block={i} data-pi={j} key={j}>
-                      <Render tokens={tokens} version={plan} />
-                    </p>
-                  ))}
-                </section>
-              ))}
-              <div className="flex episodeEnd">
-                <small>第 {s.no} 集完</small>
-                {pager}
-              </div>
-            </article>
+
+              <p>{plan.items.find((e) => e.id === 'e' + s.original)?.text}</p>
+
+              <small className="copyHint">
+                选一句对白或一段描述可引用、试写。可跨段复制，部分台词会带上说话人和完整台词。
+              </small>
+            </Dialog>
           )}
-        </div>
-      </div>
+          {!archived && (
+            <>
+              {' '}
+              <Polish
+                key={s.no}
+                script={s}
+                plan={plan}
+                root={container}
+                run={run}
+                disabled={!!pending || busy || !!edit}
+              />
+            </>
+          )}
+        </ManuscriptReview>
+      )}
       {edit && (
         <BodyEditor
           script={edit}

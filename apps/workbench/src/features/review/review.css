@@ -353,22 +353,6 @@ dialog .reviewDirectory {
   font-size: 12px;
   color: var(--accent);
 }
-.recordMast:has(.sky) {
-  padding-right: 42%;
-}
-.recordMast .sky {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: -1;
-  height: 100%;
-  width: auto;
-  max-width: 50%;
-  mask-image: linear-gradient(to right, transparent, #000 32%);
-}
-:root[data-scheme='dark'] .recordMast .sky {
-  filter: brightness(0.6) saturate(0.65);
-}
 .recordMast + .head {
   border-bottom: 1px solid var(--divider);
   padding-block: 14px;

@@ -1,3 +1,4 @@
+import { bindLibrary } from '../desktop/locations.ts'
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { mkdtempSync, cpSync, writeFileSync, rmSync } from 'node:fs'
@@ -16,7 +17,10 @@ test('独立桌面进程导出并保存 Excel，窗口恢复不重启业务', { 
   await run('write')
   const data = mkdtempSync(join(tmpdir(), 'desktop-delivery-'))
   t.after(() => rmSync(data, { recursive: true, force: true, maxRetries: 5 }))
-  cpSync(root, join(data, 'library'), { recursive: true })
+  const library = mkdtempSync(join(tmpdir(), 'desktop-library-'))
+  t.after(() => rmSync(library, { recursive: true, force: true, maxRetries: 5 }))
+  cpSync(root, library, { recursive: true })
+  bindLibrary(data, library)
   writeFileSync(join(data, 'disable-update-check'), '1')
   const packaged = process.env.DESKTOP_BINARY
   const app = await _electron.launch({
@@ -28,6 +32,33 @@ test('独立桌面进程导出并保存 Excel，窗口恢复不重启业务', { 
   try {
     const page = await app.firstWindow({ timeout: 15000 })
     await page.waitForLoadState('domcontentloaded')
+    page.setDefaultTimeout(10000)
+    await page.evaluate((id) => {
+      localStorage.setItem('last-workbench-project', id)
+      localStorage.setItem(id, 'script')
+    }, id)
+    await page.reload()
+    await page.locator('#script-1 .role').first().click()
+    await page.locator('.referencePane h2').getByText('陈露').waitFor()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(980, 680))
+    await page.locator('.mobileMenu').waitFor()
+    const drawer = page.getByRole('button', { name: '打开项目侧栏' })
+    if (await drawer.isVisible()) await drawer.click()
+    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await page.getByRole('button', { name: '存储与备份' }).click()
+    await page.getByText(library, { exact: true }).waitFor()
+    await page.getByRole('button', { name: '统计占用' }).click()
+    await page.getByText(/1 个项目，共/).waitFor()
+    await page.locator('dialog:has(.settingsShell) .close').click()
+    if (await page.locator('.mobileDrawer[open]').count()) await page.keyboard.press('Escape')
+    if (process.platform === 'win32') {
+      assert(await page.locator('html').evaluate((el) => el.classList.contains('windows')))
+      assert(
+        await page
+          .locator('.workBar header button')
+          .evaluateAll((nodes) => nodes.every((e) => e.getBoundingClientRect().right < innerWidth - 135)),
+      )
+    }
     const result = await page.evaluate(async (id) => {
       const url = '/api/projects/' + id
       const view = await (await fetch(url)).json()

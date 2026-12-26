@@ -1,3 +1,4 @@
+import { binding, checkLibrary } from './library.ts'
 import { projectRow } from '../../../shared/domain/projects.ts'
 import {
   changed,
@@ -97,10 +98,20 @@ export class ProjectDatabase {
       ),
     )
   }
-  root: string
-  constructor(root: string) {
-    this.root = root
-    mkdirSync(root, { recursive: true })
+  private readonly directory: string
+  private readonly identity?: string
+  get root() {
+    if (this.identity) checkLibrary(this.directory, this.identity)
+    return this.directory
+  }
+  constructor(root: string, device = root) {
+    this.directory = root
+    if (root === device) mkdirSync(root, { recursive: true })
+    else {
+      const { path, id } = binding(join(device, '..'))
+      if (path !== root) throw Error('项目库位置已改变')
+      this.identity = id
+    }
   }
   private file(id: string) {
     return join(this.root, id, 'project.sqlite')

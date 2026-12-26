@@ -1,0 +1,546 @@
+/* Keep the native controls above click targets and leave the background draggable. */
+.windows .workBar header,
+.windows .panelBrand,
+.windows .aiHead,
+.windows .projectSpace:not(:has(.workBar))::before {
+  -webkit-app-region: drag;
+}
+.windows :is(button, input, textarea, select, a, dialog) {
+  -webkit-app-region: no-drag;
+}
+.windows .projectSpace:not(:has(.workBar))::before {
+  content: '';
+  height: 40px;
+  display: block;
+}
+.windows .workspace .workBar header .wrap {
+  padding-right: max(154px, calc(100vw - env(titlebar-area-width, 100vw) + 10px));
+}
+.windows .aiDesk {
+  padding-top: 38px;
+}
+.windows dialog:not(.mobileDrawer) {
+  max-height: calc(100dvh - 88px);
+}
+.windows .aiDesk::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 38px;
+  -webkit-app-region: drag;
+}
+@media (min-width: 980px) {
+  .windows .workspace:has(.aiDesk) .workBar header .wrap {
+    padding-right: 14px;
+  }
+}
+.workspace .workBar:has(+ main .scriptActions) header,
+.workspace:has(.scriptActions) .workBar nav {
+  background: var(--canvas);
+  border: 0;
+}
+.workspace:has(.scriptActions) .workBar {
+  box-shadow: none;
+  background: var(--canvas);
+}
+.workspace:has(.scriptActions) .workBar header .wrap {
+  min-height: 46px;
+  padding-inline-start: 16px;
+}
+.workspace:has(.scriptActions) .workBar .context {
+  display: none;
+}
+.workspace:has(.scriptActions) .workBar nav .wrap {
+  gap: 2px;
+  padding: 0 8px;
+}
+.workspace:has(.scriptActions) .workBar nav button {
+  font-size: 13px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.workspace:has(.scriptActions) .workBar nav button.active {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0001;
+}
+.workspace:has(.scriptActions) .workBar .num {
+  display: none;
+}
+@media (min-width: 1120px) {
+  .workspace:has(.scriptActions) .workBar nav {
+    position: absolute;
+    left: 24%;
+    top: 7px;
+    -webkit-app-region: no-drag;
+  }
+  .workspace:has(.scriptActions) .projectTitle {
+    max-width: 22%;
+  }
+}
+main.wrap:has(.scriptLayout) {
+  width: 100%;
+  padding: 0 12px 10px;
+  max-width: 1820px;
+}
+main:has(.scriptLayout) .scriptActions {
+  margin: 0;
+  min-height: 38px;
+  gap: 8px;
+}
+.scriptActions h1 {
+  font: 600 15px system-ui;
+}
+main:has(.scriptLayout) .checkedStatus {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+.scriptLayout {
+  container-type: inline-size;
+}
+.readingDesk {
+  height: calc(100dvh - var(--bar-height) - 62px);
+  min-height: 350px;
+  display: flex;
+  gap: 14px;
+  position: relative;
+}
+.scriptLayout button,
+.scriptActions button {
+  background: none;
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 450;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: none;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.scriptLayout button.primary,
+.scriptActions button.primary {
+  color: var(--paper);
+  background: var(--ink);
+  padding-inline: 12px;
+}
+.scriptLayout button:hover:enabled,
+.scriptActions button:hover:enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+.scriptLayout button[aria-pressed='true'],
+.scriptLayout button[aria-current] {
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 600;
+}
+.readControls {
+  height: 50px;
+  gap: 6px;
+  justify-content: center;
+}
+.readControls label {
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  width: min(385px, 34%);
+  background: var(--paper);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 8px;
+  margin: auto;
+}
+.readControls input {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 7px 0;
+  font-size: 13px;
+  margin: 0;
+}
+.readingDesk > aside {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 16%;
+  min-width: 188px;
+  background: var(--canvas);
+  position: static;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  border: none;
+}
+.readingDesk > aside.referencePane {
+  flex-basis: 23%;
+  min-width: 258px;
+}
+.readTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--divider);
+}
+.readTabs button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0001;
+}
+.readScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  flex: 1;
+  padding: 10px 2px;
+  min-height: 0;
+}
+.readFoot {
+  border-top: 1px solid var(--divider);
+  padding-top: 8px;
+}
+.readingDesk .sceneItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  text-align: left;
+  width: 100%;
+  gap: 6px 9px;
+  min-height: 64px;
+  padding: 10px;
+}
+.sceneItem small:last-child {
+  grid-column: 2/-1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 400;
+}
+.sceneItem span,
+.cast button:not([aria-pressed='true']) {
+  color: var(--ink);
+}
+.cast {
+  border-top: 1px solid var(--divider);
+  margin-top: 14px;
+  padding: 16px 6px;
+}
+.cast > small {
+  display: block;
+  margin-bottom: 8px;
+}
+.cast button {
+  width: 100%;
+  justify-content: start;
+  gap: 10px;
+}
+.cast button[aria-pressed='true'] {
+  background: transparent;
+}
+.readTabs.speakers {
+  position: sticky;
+  top: -10px;
+  background: var(--canvas);
+  flex-wrap: wrap;
+}
+.speakers button {
+  padding: 4px;
+}
+.readingDesk .excerpt {
+  width: 100%;
+  display: block;
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px;
+  line-height: 1.7;
+}
+.excerpt small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.referencePane .readScroll {
+  padding: 4px 8px;
+}
+.referencePane p {
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 6px 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.referencePane h2 {
+  font-size: 21px;
+  margin: 12px 0 4px;
+}
+.referencePane h4 {
+  margin: 20px 0 8px;
+  font-size: 13px;
+}
+.referencePane .timeline {
+  border-left: 1px solid var(--divider);
+  border-radius: 0;
+  color: var(--muted);
+}
+.referencePane .flagCard {
+  background: var(--paper);
+  border: 1px solid var(--divider);
+  padding: 14px;
+  border-radius: 10px;
+  margin-top: 12px;
+  color: var(--flag);
+  font-size: 13px;
+}
+.readingDesk .reader {
+  overflow: auto;
+  flex: 1;
+  display: block;
+  max-width: none;
+  background: var(--paper);
+  border: 1px solid var(--divider);
+  border-radius: 14px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.readingDesk .reader article.paper {
+  padding: 0 10px 28px;
+  margin: 0 auto;
+  max-width: 1040px;
+}
+.readingDesk .manuscriptHead {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  min-height: 48px;
+  padding: 6px 10px;
+  z-index: 2;
+  border-bottom: 1px solid var(--divider);
+}
+.readingDesk h2 {
+  font-family: inherit;
+}
+.manuscriptHead h2 {
+  font-size: 16px;
+  margin: 0;
+  color: var(--accent);
+}
+.readingDesk .polish {
+  top: 50px;
+}
+.readingDesk details {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.readingDesk .passage {
+  border: 0;
+  padding: 0 0 24px;
+}
+.manuscriptRow {
+  display: grid;
+  grid-template-columns: 48px 1fr 33px;
+  align-items: start;
+  margin: 4px 0;
+  gap: 3px;
+}
+.manuscriptRow .lineNo,
+.manuscriptRow .rowEdit,
+.manuscriptRow .sceneCopy {
+  font-size: 12px;
+  user-select: none;
+  padding: 6px 2px;
+  margin: 0;
+  align-self: start;
+  font-variant-numeric: tabular-nums;
+}
+.manuscriptRow .rowEdit {
+  opacity: 0;
+}
+.manuscriptRow:hover .rowEdit,
+.manuscriptRow:focus-within .rowEdit,
+.manuscriptRow.flagged .rowEdit {
+  opacity: 1;
+}
+.readingDesk .reader .copytext {
+  font:
+    400 15.5px/1.8 system-ui,
+    sans-serif;
+  margin: 0;
+  padding: 2px 4px;
+  color: var(--ink);
+  border-radius: 0 6px 6px 0;
+}
+.readingDesk .sceneLine {
+  grid-template-columns: 48px 1fr 86px;
+  border-bottom: 1px solid var(--divider);
+  padding: 5px 0 7px;
+  margin-top: 0;
+}
+.readingDesk .copytext .location {
+  padding: 2px 8px;
+  color: var(--place);
+  background: var(--place-bg);
+  font-size: 14px;
+  cursor: pointer;
+}
+.readingDesk .copytext .role {
+  color: var(--person);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+  padding: 1px 0;
+}
+.readingDesk .copytext .role.picked {
+  background: var(--person-bg);
+  text-decoration: none;
+}
+.readingDesk .found .copytext {
+  background: var(--selected);
+}
+.readingDesk .flagged .copytext {
+  background: var(--flag-bg);
+  box-shadow: inset 3px 0 var(--flag);
+}
+.flagged .lineNo {
+  color: var(--flag);
+}
+.emphasize .copytext .text {
+  color: var(--muted);
+}
+.emphasize .copytext .dialogue {
+  font-weight: 650;
+  background: var(--selected);
+}
+@container (max-width:930px) {
+  .readingDesk > aside.referencePane {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(325px, 100%);
+    box-shadow: -6px 0 20px #0001;
+    padding: 0 10px;
+    z-index: 3;
+  }
+}
+@container (max-width:725px) {
+  .readingDesk > aside.readingIndex {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(255px, 100%);
+    box-shadow: 6px 0 20px #0001;
+    padding: 0 10px;
+    z-index: 3;
+  }
+  .readControls {
+    height: auto;
+    min-height: 50px;
+    gap: 2px;
+  }
+  .readControls label {
+    min-width: 135px;
+  }
+  .manuscriptRow,
+  .readingDesk .sceneLine {
+    grid-template-columns: 32px 1fr 34px;
+  }
+  .manuscriptRow .sceneCopy {
+    font-size: 0;
+  }
+}
+@media (max-width: 1080px) {
+  .workspace:has(.scriptActions) .workBar header .wrap {
+    padding-left: 48px;
+  }
+}
+.workspace:has(.scriptLayout) {
+  background: var(--canvas);
+  min-height: 100vh;
+}
+.workspace:has(.scriptLayout) .workBar nav button:not(.active) {
+  background: transparent;
+}
+.workspace:has(.scriptLayout) .workBar nav button:hover:enabled {
+  background: var(--hover);
+}
+.readControls .scriptActions {
+  margin-left: auto;
+}
+.readControls .scriptActions h1,
+.readControls .scriptActions .right {
+  display: none;
+}
+.readControls .scriptActions .tag {
+  color: var(--muted);
+  background: none;
+}
+.readControls .checkedStatus {
+  max-width: 100px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.readControls label {
+  flex: 1;
+  max-width: 390px;
+}
+.readingDesk .reader .manuscriptHead {
+  margin: 0;
+}
+@container (max-width:1200px) {
+  .readControls .checkedStatus {
+    max-width: 66px;
+  }
+}
+@container (max-width:1050px) {
+  .readControls .scriptActions .tag {
+    max-width: 74px;
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .readControls {
+    height: auto;
+    min-height: 50px;
+  }
+  .readControls .turnPage button {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+.referencePane .flagCard blockquote {
+  border-left: 2px solid var(--flag);
+  color: var(--muted);
+  padding-left: 9px;
+  margin: 10px 0;
+}
+.referencePane .flagCard svg {
+  vertical-align: middle;
+}
+.workspace:has(.scriptLayout) .workBar nav button.active {
+  color: var(--accent);
+}
+.windows .workspace:not(:has(.aiDesk)) .workBar:has(+ main .scriptActions) header .wrap {
+  padding-right: 160px;
+}
+@media (min-width: 1120px) and (max-width: 1340px) {
+  .workspace:has(.scriptActions):has(.aiDesk) .workBar nav {
+    position: static;
+  }
+}

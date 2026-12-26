@@ -79,7 +79,7 @@ try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $setup = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
     $welcome = Wait-WizardPage $setup '欢迎安装'
-    if (!$welcome.Contains('更改位置') -or !$welcome.Contains($folder) -or !$welcome.Contains('旧网页版 0.3.2')) {
+    if (!$welcome.Contains('项目库位置') -or !$welcome.Contains('创建桌面快捷方式') -or !$welcome.Contains('恢复默认位置') -or !$welcome.Contains('更改位置') -or !$welcome.Contains($folder) -or !$welcome.Contains('旧网页版 0.3.2')) {
         throw "安装位置或旧版提示不符 $welcome"
     }
     [Wizard]::Next($setup.MainWindowHandle)

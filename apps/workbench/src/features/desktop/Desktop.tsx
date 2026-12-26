@@ -25,7 +25,14 @@ function useEditorLease() {
     }
     function edited(e: Event) {
       const dialog = e.target instanceof Element ? e.target.closest('dialog') : null
-      if (!dialog || dialog.matches('.mobileDrawer') || dialog.querySelector('.about') || active === dialog)
+      if (
+        !dialog ||
+        dialog.matches('.mobileDrawer') ||
+        dialog.querySelector('.about') ||
+        (dialog.querySelector('.settingsShell') &&
+          !(e.target instanceof Element && e.target.closest('.pref'))) ||
+        active === dialog
+      )
         return
       active = dialog
       signal()
@@ -251,9 +258,7 @@ export function Desktop({ mini }: { mini: boolean }) {
                         <p>正在重启工作台，请稍候。</p>
                       ) : (
                         <>
-                          <p>
-                            {state.blocked || '请先保存编辑。更新将重启工作台，保留项目和设置。'}
-                          </p>
+                          <p>{state.blocked || '请先保存编辑。更新将重启工作台，保留项目和设置。'}</p>
                           <div className="flex">
                             <button onClick={close}>稍后再说</button>
                             <button

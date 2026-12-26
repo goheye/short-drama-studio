@@ -86,9 +86,10 @@ export class Sync {
   private initializing = false
   private processing = false
   private closed = false
+  paused = false
   private recovery: { file: string; name: string; date: number }[] = []
   private copies() {
-    const dir = join(this.store.root, '.recovery')
+    const dir = join(this.store.device, '.recovery')
     this.recovery = []
     if (!existsSync(dir)) return
     for (const file of readdirSync(dir)) {
@@ -107,7 +108,7 @@ export class Sync {
   private changed: Record<string, string> = {}
   constructor(store: Projects, endpoint = cloudEndpoint()) {
     this.store = store
-    this.session = join(store.root, '.cloud-session.json')
+    this.session = join(store.device, '.cloud-session.json')
     this.endpoint = endpoint.replace(/\/$/, '')
     if (!this.endpoint) return
     try {
@@ -256,7 +257,7 @@ export class Sync {
         )
           throw new Conflict('当前无法恢复')
         const link = read<Link>(this.path(id))!
-        const dir = join(this.store.root, '.recovery')
+        const dir = join(this.store.device, '.recovery')
         const snap = await projectSnapshot(join(this.store.root, id), id, version, link.revision, this.device)
         writeFileSync(join(dir, id + '-' + Date.now() + '-' + link.revision + '.zip'), snap.data, {
           mode: 0o600,
@@ -331,7 +332,7 @@ export class Sync {
       this.next = 0
       return Promise.resolve()
     }
-    if (!this.account?.enabled || this.closed) return Promise.resolve()
+    if (this.paused || !this.account?.enabled || this.closed) return Promise.resolve()
     if (this.job) {
       this.again = true
       return this.job
@@ -339,7 +340,7 @@ export class Sync {
     this.again = false
     this.job = this.round(this.account)
       .catch((e) => {
-        record(this.store.root, { event: 'sync-failed' })
+        record(this.store.device, { event: 'sync-failed' })
         this.lastError = e instanceof Conflict ? e.message : '云端连接失败，已保存到本机'
       })
       .finally(() => {
@@ -437,7 +438,7 @@ export class Sync {
   private async resolve(id: string, choice: Choice, side: 'local' | 'remote') {
     const a = this.account!,
       r = choice.remote
-    const dir = join(this.store.root, '.recovery')
+    const dir = join(this.store.device, '.recovery')
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const recovery = join(dir, id + '-' + Date.now() + '-')
     const link = read<Link>(this.path(id)) ?? { owner: a.user.id, revision: 0 }

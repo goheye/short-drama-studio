@@ -1578,13 +1578,6 @@ button:active:enabled {
 header {
   border-bottom: 1px solid var(--divider);
 }
-.intro .harbor {
-  width: 100%;
-  height: clamp(100px, 17vh, 180px);
-  display: block;
-  border-radius: 14px;
-  margin-bottom: 22px;
-}
 .lobby {
   padding-bottom: 32px;
 }
