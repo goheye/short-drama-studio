@@ -18,8 +18,11 @@ export function candidate(info, run, sha) {
   if (
     !/^\d+$/.test(run) ||
     info.id !== Number(run) ||
+    !Number.isSafeInteger(info.run_attempt) ||
+    info.run_attempt < 1 ||
     info.path !== '.github/workflows/desktop.yml' ||
     info.event !== 'workflow_dispatch' ||
+    info.status !== 'completed' ||
     info.conclusion !== 'success' ||
     info.head_branch !== 'master' ||
     info.head_sha !== sha ||
@@ -68,9 +71,9 @@ export function approvalId(report) {
 }
 export function verifyAsset(name, bytes, log, platform) {
   const sha256 = digest(bytes)
-  const lines = log
-    .split(/\r?\n/)
-    .filter((line) => line.includes(platform) && line.endsWith('SHA256 ' + name + ' ' + sha256))
-  if (lines.length !== 1) throw Error('未找到唯一匹配的构建机摘要 ' + name)
+  const label = 'SHA256 ' + name + ' '
+  const lines = log.split(/\r?\n/).filter((line) => line.includes(platform) && line.includes(label))
+  if (lines.length !== 1 || !lines[0].endsWith(label + sha256))
+    throw Error('未找到唯一匹配的构建机摘要 ' + name)
   return { name, size: bytes.length, sha256 }
 }
