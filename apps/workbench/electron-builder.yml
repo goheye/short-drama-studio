@@ -17,7 +17,11 @@ win:
   executableName: ScriptAdapt
 nsis:
   artifactName: ScriptAdapt-Setup.exe
-  oneClick: true
+  oneClick: false
+  include: desktop/installer.nsh
+  allowElevation: false
+  installerLanguages: [zh_CN]
+  shortcutName: 出海改编工作台（桌面版）
   perMachine: false
   runAfterFinish: true
   deleteAppDataOnUninstall: false

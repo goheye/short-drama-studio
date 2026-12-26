@@ -17,7 +17,7 @@ export function handoff(
   timer.unref()
   updater.once('error', stop)
   try {
-    updater.quitAndInstall(false, true)
+    updater.quitAndInstall(true, true)
   } catch {
     stop()
   }

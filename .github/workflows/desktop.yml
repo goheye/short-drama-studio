@@ -14,6 +14,7 @@ on:
       - 'apps/workbench/tests/desktop*.ts'
       - 'apps/workbench/tests/windows-update.mjs'
       - 'apps/workbench/tests/windows-start.ps1'
+      - 'apps/workbench/tests/windows-wizard.ps1'
       - 'scripts/*desktop*.mjs'
       - 'scripts/publish-workbench.mjs'
       - 'package*.json'
@@ -61,19 +62,38 @@ jobs:
         run: |
           $installer = Resolve-Path dist/ScriptAdapt-Setup.exe
           $folder = Join-Path $env:RUNNER_TEMP "编剧桌面测试"
-          $timer = [Diagnostics.Stopwatch]::StartNew()
-          # Exercise the interactive installer. -Wait would also wait for the launched desktop.
-          $p = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
-          if (!$p.WaitForExit(180000)) { throw "安装超时" }
-          if ($p.ExitCode -ne 0) { throw "安装失败" }
-          Write-Host "安装毫秒" $timer.ElapsedMilliseconds "文件数" (Get-ChildItem $folder -Recurse -File).Count
-          Write-Host "安装包字节" (Get-Item $installer).Length
           $env:DESKTOP_BINARY = Join-Path $folder "ScriptAdapt.exe"
-          ./tests/windows-start.ps1
+          . ./tests/windows-wizard.ps1
+          Write-Host "文件数" (Get-ChildItem $folder -Recurse -File).Count "安装包字节" (Get-Item $installer).Length
           npm run test:desktop
           if ($LASTEXITCODE) { throw "启动验收失败" }
+          # Simulate a missing desktop entry and a stale Start menu link before the upgrade.
+          $linkName = "出海改编工作台（桌面版）.lnk"
+          $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) $linkName
+          $menu = Join-Path ([Environment]::GetFolderPath('Programs')) $linkName
+          $shell = New-Object -ComObject WScript.Shell
+          Remove-Item -LiteralPath $desktop
+          # WScript uses the system code page. Create the fixture under an ASCII
+          # name and use PowerShell's Unicode file API for the actual menu path.
+          $fixture = Join-Path $env:RUNNER_TEMP 'stale.lnk'
+          $stale = $shell.CreateShortcut($fixture)
+          $stale.TargetPath = "$env:SystemRoot\notepad.exe"
+          $stale.Save()
+          Copy-Item -LiteralPath $fixture -Destination $menu -Force
+          if ((Get-InstalledLinkTarget $menu) -ne $stale.TargetPath) { throw "错误入口未生效" }
+          $registration = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object { $_.DisplayIcon -eq "$env:DESKTOP_BINARY,0" })
+          if ($registration.Count -ne 1) { throw "桌面版卸载记录不唯一" }
+          $reg = $registration[0].PSPath
+          Set-ItemProperty -LiteralPath $reg -Name DisplayVersion -Value '999999.0.0'
+          $older = Start-Process $installer -ArgumentList "/S" -PassThru
+          if (!$older.WaitForExit(60000) -or $older.ExitCode -ne 2) { throw "未拒绝降级" }
+          Set-ItemProperty -LiteralPath $reg -Name DisplayVersion -Value '0.0.0-beta.1'
           node tests/windows-update.mjs
           if ($LASTEXITCODE) { throw "更新验证失败" }
+          foreach ($link in $desktop,$menu) {
+            if ((Get-InstalledLinkTarget $link) -ne $env:DESKTOP_BINARY) { throw "更新后入口错误 $link" }
+          }
           Start-Sleep -Seconds 3
           Get-Process ScriptAdapt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DESKTOP_BINARY } | Stop-Process
           Start-Sleep -Seconds 2
