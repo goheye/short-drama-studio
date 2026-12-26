@@ -38,7 +38,7 @@
 
 离开前保存编辑、结束本机任务，点账号查看「已同步」，也可点「立即同步」。关机和强制退出无法保证上传。换电脑后先等启动检查。断网可以继续本地工作，联网后自动重试。两台电脑都改过时，按设备、时间、阶段、编辑与正文进度选择整份版本。另一份保存在做选择的电脑上，可在账号面板的「恢复副本」中找回，保留 7 天。不要同时操作两台电脑。
 
-高级同步设置默认停止编辑 30 秒、定时 5 分钟，确认阶段、任务结束、退出应用时也会尝试同步。仅保存到项目的内容会同步。登录令牌保存在当前用户数据目录，切勿发送该目录或 .cloud-session.json。服务地址可用 WORKBENCH_CLOUD 覆盖。详情见[服务说明](../cloud/README.md)。
+高级同步设置默认停止编辑 30 秒、定时 5 分钟，确认阶段、任务结束、退出应用时也会尝试同步。仅保存到项目的内容会同步。登录令牌保存在当前用户数据目录，切勿发送该目录或 .cloud-session.json。官方包已内置服务地址。普通构建默认不连接云端，登录、同步和在线反馈需先显式设置 WORKBENCH_CLOUD，缺省时仍可本地操作和导出。详情见[服务说明](../cloud/README.md)。
 
 ## 编剧怎么使用
 
@@ -79,10 +79,16 @@ make start
 | 设置 | 默认行为 |
 |---|---|
 | 本机数据 | 应用用户数据目录下的 library |
-| WORKBENCH_DSH | 自动查找 PATH、Windows 快捷方式、常见安装目录和本机源码入口。可指定受信的 CLI 或编译版 JS 绝对路径 |
-| WORKBENCH_PATCH | 可指定 ACP patch 的绝对路径。未指定时尝试从 ~/.dsh/profiles/headless/cordis.patch.yml 获取模型、提供商、服务地址和密钥环境变量名。JS 入口使用 ~/.dsh/.env，其他入口通过服务进程环境提供凭据 |
+| WORKBENCH_DSH | 可指定受信 CLI 或编译版 JS 的绝对路径。未指定时查找 PATH、Windows 快捷方式及常见安装目录 |
+| WORKBENCH_PATCH | 可指定 ACP patch 的绝对路径。未指定时尝试从 ~/.dsh/profiles/headless/cordis.patch.yml 获取模型、提供商、服务地址和密钥环境变量名。JS 入口还可从 DSH_HOME 下的 .env 读取允许的模型变量 |
 | DSH_PERMISSION_MODE | 默认 workspace-write。额外授权请求不会自动批准 |
 | WORKBENCH_BATCH、WORKBENCH_CONCURRENCY | 首次保存设置前可覆盖默认值，保存后以工作台设置为准 |
+
+本机可在用户主目录的 `.config/short-drama-studio/drivers.env` 中按行设置 `WORKBENCH_DSH`、`WORKBENCH_PATCH`、`DSH_HOME`，格式为 `变量名=绝对路径`。仅需填写要覆盖的项。进程环境变量优先，CI 跳过此文件。源码安装且 PATH 中没有 dsh 时，设置 WORKBENCH_DSH 为编译后入口，重启后重新检测。文件仅限本人读写，不存密钥，不放入仓库。
+
+工作台只向 Agent 传递系统环境及[对应内核的模型变量](server/infrastructure/config.ts)。DSH 默认允许 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY` 和 `ANTHROPIC_API_KEY`。若本机模型的 `apiKeyEnv` 指向自定义名称（例如 `MODEL_REF`），在上述仓库外的 `drivers.env` 中加入一行 `WORKBENCH_DSH_MODEL_ENV=MODEL_REF`，多个名称用英文逗号分隔。只列允许 DSH 读取的模型变量名。仅在路由、项目文件、进程环境或驱动的 `.env` 中声明名称不能授权。
+
+变量值从启动工作台的进程环境获取。JS 驱动缺值时还会按同一名单从 `DSH_HOME/.env`（默认 `~/.dsh/.env`）读取。不要混放部署、签名或 CI 凭据。工作台不把整个文件交给 Node 加载，`NODE_OPTIONS` 等启动参数不会传入。普通构建禁用应用更新，运行时不可指定更新源。
 
 ### 设置与恢复
 

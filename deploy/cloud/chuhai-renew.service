@@ -2,4 +2,6 @@
 Description=Renew Chuhai IP certificate
 [Service]
 Type=oneshot
-ExecStart=/opt/chuhai-acme/bin/certbot renew --cert-name 47.103.176.53 --deploy-hook /etc/chuhai/cert-install
+EnvironmentFile=/etc/chuhai/renew.env
+ExecStartPre=/usr/bin/test -n "${CERT_NAME}"
+ExecStart=/opt/chuhai-acme/bin/certbot renew --cert-name "${CERT_NAME}" --deploy-hook /etc/chuhai/cert-install

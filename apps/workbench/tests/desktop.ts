@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { word } from './fixture.ts'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 const data = mkdtempSync(join(tmpdir(), 'desktop-smoke-'))
 writeFileSync(join(data, 'disable-update-check'), '1')
 const started = Date.now()
@@ -13,7 +13,11 @@ const app = await _electron.launch({
   executablePath: packaged || process.env.ELECTRON_TEST_BINARY,
   args: ['--user-data-dir=' + data, ...(packaged ? [] : ['.'])],
   timeout: 20000,
-  env: { ...process.env, WORKBENCH_CLOUD: 'http://127.0.0.1:1' },
+  env: {
+    ...process.env,
+    WORKBENCH_CLOUD: 'http://127.0.0.1:1',
+    WORKBENCH_UPDATES: 'https://ignored.example.org/updates/desktop/',
+  },
 })
 try {
   const page = await app.firstWindow({ timeout: 15000 })
@@ -25,6 +29,13 @@ try {
   await page.getByText('选择 Word 原稿', { exact: true }).first().waitFor()
   console.log('启动到可操作', Date.now() - started, 'ms', page.url())
   assert.equal(page.url(), 'workbench://local/')
+  const updates = await page.evaluate(async () => (await (await fetch('/api/updates')).json()).active)
+  assert.equal(
+    updates,
+    !!packaged &&
+      ['win32', 'darwin'].includes(process.platform) &&
+      !!JSON.parse(readFileSync('out/main/updates.json', 'utf8')),
+  )
   assert.equal(await page.evaluate(() => typeof (globalThis as any).require), 'undefined')
   assert.equal(await page.evaluate(() => typeof (globalThis as any).workbench?.onProject), 'function')
   const roles = await app.evaluate(({ Menu }) =>

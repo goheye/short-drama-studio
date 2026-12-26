@@ -51,14 +51,11 @@ try {
   const main = join(unpacked, 'out/main/index.js')
   const old = readFileSync('server/release.pub', 'utf8').split(/\r?\n/)[1]
   const code = readFileSync(main, 'utf8')
-  const endpoint = 'https://47.103.176.53/updates/desktop/'
-  assert(code.includes(endpoint) && code.includes(old))
-  writeFileSync(
-    main,
-    code
-      .replace(old, publicKey.export({ type: 'spki', format: 'pem' }).split('\n')[1])
-      .replace(endpoint, 'http://127.0.0.1:' + server.address().port + '/'),
-  )
+  const config = join(unpacked, 'out/main/updates.json')
+  assert.equal(readFileSync(config, 'utf8'), readFileSync('out/main/updates.json', 'utf8'))
+  writeFileSync(config, JSON.stringify('http://127.0.0.1:' + server.address().port + '/'))
+  assert(code.includes(old))
+  writeFileSync(main, code.replace(old, publicKey.export({ type: 'spki', format: 'pem' }).split('\n')[1]))
   await createPackage(unpacked, archive)
   app = await _electron.launch({ executablePath: binary, timeout: 30000 })
   const page = await app.firstWindow()
@@ -78,11 +75,17 @@ try {
   assert(existsSync(project))
   const menu = page.getByRole('button', { name: '打开项目侧栏' })
   if (await menu.isVisible()) await menu.click()
-  await page.waitForFunction(async () => !(await (await fetch('/api/updates')).json()).checking, null, {
-    polling: 500,
+  await page.evaluate(async () => {
+    await fetch('/api/updates', { method: 'POST', body: JSON.stringify({ action: 'check' }) })
   })
   const status = await page.evaluate(async () => (await fetch('/api/updates')).json())
-  console.log('更新检查', await page.evaluate(() => innerWidth), status.version, status.release?.version, status.error)
+  console.log(
+    '更新检查',
+    await page.evaluate(() => innerWidth),
+    status.version,
+    status.release?.version,
+    status.error,
+  )
   assert.equal(status.release?.version, item.version, status.error || '未检测到候选')
   await page.getByRole('button', { name: '查看更新' }).click({ timeout: 60000 })
   await page.getByText('内测升级验证').waitFor()

@@ -1,3 +1,4 @@
+import { cloudEndpoint } from '../../infrastructure/config.ts'
 import { cloudRequest } from '../../infrastructure/network/cloudRequest.ts'
 import type { SyncState } from '../../../shared/contracts/sync.ts'
 import { record } from '../../infrastructure/desktop/diagnostics.ts'
@@ -104,10 +105,11 @@ export class Sync {
     }
   }
   private changed: Record<string, string> = {}
-  constructor(store: Projects, endpoint = process.env.WORKBENCH_CLOUD || 'https://47.103.176.53') {
+  constructor(store: Projects, endpoint = cloudEndpoint()) {
     this.store = store
     this.session = join(store.root, '.cloud-session.json')
     this.endpoint = endpoint.replace(/\/$/, '')
+    if (!this.endpoint) return
     try {
       const session = read<Account>(this.session)
       if (session?.endpoint === this.endpoint) {
@@ -119,6 +121,7 @@ export class Sync {
     }
   }
   start() {
+    if (!this.endpoint) return
     const active = new Set<string>()
     this.store.onChange = (id, s) => {
       if (!this.account?.enabled) return

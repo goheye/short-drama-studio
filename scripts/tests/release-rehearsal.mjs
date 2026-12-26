@@ -16,6 +16,8 @@ const exe = Buffer.from('MZ fake candidate'),
 const hash = createHash('sha256').update(exe).digest('hex')
 const name = 'ScriptAdapt-Setup.exe'
 const published = new Map()
+const updates = 'https://updates.example.org/updates/desktop/'
+let currentBase = updates
 let manifest,
   tagged = false,
   badDigest = false
@@ -49,8 +51,16 @@ child.execFileSync = (cmd, a) => {
       writeFileSync(join(a.at(-1), name), exe)
       return ''
     }
+    if (a[0] === 'variable' && a[2] === 'WORKBENCH_UPDATES' && a[4] === 'official') return currentBase
     if (a[0] === 'run' && a[1] === 'view')
-      return 'Windows (windows-x64)\t记录候选原件摘要\t2026Z SHA256 ' + name + ' ' + hash
+      return (
+        'Windows (windows-x64) 2026Z UPDATE_SHA256 ' +
+        createHash('sha256').update(updates).digest('hex') +
+        '\nWindows (windows-x64)\t记录候选原件摘要\t2026Z SHA256 ' +
+        name +
+        ' ' +
+        hash
+      )
     const asset = {
       id: 'asset1',
       name,
@@ -92,6 +102,7 @@ child.execFileSync = (cmd, a) => {
 }
 syncBuiltinESMExports()
 globalThis.fetch = async (url) => {
+  assert(url.startsWith(updates + 'windows-x64/'))
   const b = url.endsWith('latest.json') ? manifest : published.get(url.split('/').pop())
   return b ? new Response(b) : new Response(null, { status: 404 })
 }
@@ -113,6 +124,10 @@ try {
   assert(!tagged && !manifest)
   process.argv.pop()
   process.argv.push(report.fingerprint)
+  currentBase = 'https://changed.example.org/updates/desktop/'
+  await assert.rejects(import(script + '?changedBase'), /更新地址已变化/)
+  assert(!tagged && !manifest)
+  currentBase = updates
   await import(script + '?simulated')
   assert(tagged && manifest && published.size === 2)
   assert.deepEqual(published.get(name), exe)

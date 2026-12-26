@@ -17,7 +17,8 @@ npm start --prefix apps/cloud
 read -rsp '初始密码 ' pw
 printf %s "$pw" | node apps/cloud/app/create-user.ts testuser
 unset pw
-WORKBENCH_CLOUD=http://127.0.0.1:4181 WORKBENCH_ROOT="$(mktemp -d)" PORT=4190 npm start --prefix apps/workbench
+make build
+WORKBENCH_CLOUD=http://127.0.0.1:4181 npm start --prefix apps/workbench -- --user-data-dir="$(mktemp -d)"
 ```
 
 ## 内测部署
@@ -26,7 +27,7 @@ WORKBENCH_CLOUD=http://127.0.0.1:4181 WORKBENCH_ROOT="$(mktemp -d)" PORT=4190 np
 
 - chuhai-sync 只监听回环 TCP 4182。此前的 4181 仅供原型本机验证，数据目录独立，不参与公网路由。
 - chuhai-edge 运行 Caddy，仅将 TCP 443 的 HTTPS 请求转给同步服务。证书和私钥由 cert-install 复制到该服务的私有状态目录。首次签发使用 Certbot standalone、IP 地址和 shortlived 配置，TCP 80 留给 HTTP-01 验证。
-- chuhai-renew.timer 每 6 小时调度一次续期检查。成功续期后重新加载 Caddy。迁移时更新证书名称、Caddy 证书文件和客户端 WORKBENCH_CLOUD。服务端无云厂商 SDK。
+- chuhai-renew.timer 每 6 小时调度一次续期检查。成功续期后重新加载 Caddy。安装或升级 [续证单元](../../deploy/cloud/chuhai-renew.service)前，在服务器创建仅 root 可写的 `/etc/chuhai/renew.env`，写入 `CERT_NAME=实际证书名称`，以 Certbot 已有记录为准。缺值时单元停止，避免误续其他证书。迁移时核对证书、Caddy 和[官方构建变量](../../packaging/README.md)。服务端无云厂商 SDK。
 - 管理员用 `systemctl status chuhai-sync chuhai-edge chuhai-renew.timer` 查看状态。健康探针为 `GET /health`。不要把工作台令牌或账号密码写入部署文件。
 
 ## 数据与行为
@@ -52,7 +53,7 @@ Caddy 将 /updates/ 映射到 /srv/chuhai-updates/，发布见[操作说明](../
 
 按下方第 1 步部署服务，保留旧诊断入口。当前不设置 GitHub App 环境变量或私钥。只允许一种消费者，切换前先停止另一种并核对未确认记录。部署需按变更流程备份 SQLite，验证 Caddy 后重启反馈服务并重载代理。
 
-按[维护机配置](../../packaging/README.md)设置 SWAS 目标。在可信家庭服务器的仓库根目录使用 Node 24.9+、已授权的 Workbench CLI 和 gh。原始反馈仅留在上海实例。维护端只向公开任务库提交经过脱敏、可合成复现的问题，禁止复制用户原话。旧私库的回执不能用公开库编号补记，读取服务挂载空间后以反馈服务账号处理 SQLite。服务未运行时停止。不要在未经审查的分支运行，脚本不会改变凭据自身的权限。
+按[维护机配置](../../packaging/README.md)设置 SWAS 目标。在可信家庭服务器的仓库根目录使用 Node 24.9+、已授权的 Workbench CLI 和 gh。反馈脚本仅依赖 Node 内置模块及仓库源码，无需安装 npm 依赖。原始反馈仅留在上海实例。维护端只向公开任务库提交经过脱敏、可合成复现的问题，禁止复制用户原话。旧私库的回执不能用公开库编号补记，读取服务挂载空间后以反馈服务账号处理 SQLite。服务未运行时停止。不要在未经审查的分支运行，脚本不会改变凭据自身的权限。
 
 ~~~sh
 node scripts/feedback-triage.mjs check
@@ -60,7 +61,7 @@ node scripts/feedback-triage.mjs list
 node scripts/feedback-triage.mjs uncertain
 ~~~
 
-check 返回 0 可处理、1 无新件、2 连接或执行失败。定时预检查只在 0 时启动。list 只返回最早 20 条待处理摘要，uncertain 单独列出回执待核实项。held 列出人为暂存项（due 为最大安全整数），resume 恢复。列表可加偏移量。切换直投前先核实并处理暂存项。按[整理 Skill](../../.agents/skills/feedback-triage/SKILL.md)用 submit 逐组预览，维护者确认后才可使用 submit 加预览指纹发布，GitHub 编号为正表示已建单或补证，0 表示咨询无需建单。提交前事务占用整组。明确拒绝退回队列，回执丢失保留待核实。核对实际标记后用 recover 补记。若已确认从未写入，暂停整理后按下方 retry-confirmed-missing 运维步骤逐个恢复。不要自动重置。
+check 返回 0 可处理、1 无新件、2 配置、连接或执行失败。定时预检查只在 0 时启动。list 只返回最早 20 条待处理摘要，uncertain 单独列出回执待核实项。held 列出人为暂存项（due 为最大安全整数），resume 恢复。列表可加偏移量。切换直投前先核实并处理暂存项。按[整理 Skill](../../.agents/skills/feedback-triage/SKILL.md)用 submit 逐组预览，维护者确认后才可使用 submit 加预览指纹发布，GitHub 编号为正表示已建单或补证，0 表示咨询无需建单。提交前事务占用整组。明确拒绝退回队列，回执丢失保留待核实。核对实际标记后用 recover 补记。若已确认从未写入，暂停整理后按下方 retry-confirmed-missing 运维步骤逐个恢复。不要自动重置。
 
 ### 历史私库的 GitHub App 直投（停用，禁止对公开仓库启用）
 
