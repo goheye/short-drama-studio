@@ -67,9 +67,14 @@ jobs:
           $menu = Join-Path ([Environment]::GetFolderPath('Programs')) $linkName
           $shell = New-Object -ComObject WScript.Shell
           Remove-Item -LiteralPath $desktop
-          $stale = $shell.CreateShortcut($menu)
+          # WScript uses the system code page. Create the fixture under an ASCII
+          # name and use PowerShell's Unicode file API for the actual menu path.
+          $fixture = Join-Path $env:RUNNER_TEMP 'stale.lnk'
+          $stale = $shell.CreateShortcut($fixture)
           $stale.TargetPath = "$env:SystemRoot\notepad.exe"
           $stale.Save()
+          Copy-Item -LiteralPath $fixture -Destination $menu -Force
+          if ((Get-InstalledLinkTarget $menu) -ne $stale.TargetPath) { throw "错误入口未生效" }
           $registration = @(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
             Where-Object { $_.DisplayIcon -eq "$env:DESKTOP_BINARY,0" })
           if ($registration.Count -ne 1) { throw "桌面版卸载记录不唯一" }
