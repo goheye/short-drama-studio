@@ -17,25 +17,38 @@ const hash = createHash('sha256').update(exe).digest('hex')
 const name = 'ScriptAdapt-Setup.exe'
 const published = new Map()
 const updates = 'https://updates.example.org/updates/desktop/'
+const cloud = 'https://service.example.org'
 let currentBase = updates
+let currentCloud = cloud,
+  master = sha,
+  assetId = 'asset1',
+  patches = 0,
+  release,
+  uncertain = false
 let manifest,
   tagged = false,
   badDigest = false
 process.chdir(temp)
+delete process.env.CI
+delete process.env.GITHUB_ACTIONS
 process.env.RELEASE_INSTANCE = 'a'.repeat(32)
 process.env.RELEASE_REGION = 'cn-shanghai'
 mkdirSync('apps/workbench/server', { recursive: true })
 writeFileSync('apps/workbench/server/release.pub', publicKey.export({ type: 'spki', format: 'pem' }))
 process.env.RELEASE_KEY = join(temp, 'temp-key')
 writeFileSync(process.env.RELEASE_KEY, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 })
-for (const p of ['apps/workbench/package.json', 'CHANGELOG.md']) writeFileSync(p, readFileSync(join(base, p)))
-const prerelease = JSON.parse(readFileSync('apps/workbench/package.json')).version.includes('-')
+for (const p of ['apps/workbench/package.json', 'package-lock.json', 'CHANGELOG.md'])
+  writeFileSync(p, readFileSync(join(base, p)))
+const { version } = JSON.parse(readFileSync('apps/workbench/package.json'))
+const prerelease = version.includes('-')
 child.execFileSync = (cmd, a) => {
   if (cmd === 'git') {
     if (a[0] === 'rev-parse') return sha
     if (['status', 'ls-remote'].includes(a[0])) return ''
   }
   if (cmd === 'gh') {
+    if (a[0] === 'api' && a[1].endsWith('git/ref/heads/master'))
+      return JSON.stringify({ object: { sha: master } })
     if (a[0] === 'api' && a[1].endsWith('runs/13'))
       return JSON.stringify({
         id: 13,
@@ -52,17 +65,20 @@ child.execFileSync = (cmd, a) => {
       return ''
     }
     if (a[0] === 'variable' && a[2] === 'WORKBENCH_UPDATES' && a[4] === 'official') return currentBase
+    if (a[0] === 'variable' && a[2] === 'WORKBENCH_CLOUD' && a[4] === 'official') return currentCloud
     if (a[0] === 'run' && a[1] === 'view')
       return (
         'Windows (windows-x64) 2026Z UPDATE_SHA256 ' +
         createHash('sha256').update(updates).digest('hex') +
+        '\nWindows (windows-x64) 2026Z CLOUD_SHA256 ' +
+        createHash('sha256').update(cloud).digest('hex') +
         '\nWindows (windows-x64)\t记录候选原件摘要\t2026Z SHA256 ' +
         name +
         ' ' +
         hash
       )
     const asset = {
-      id: 'asset1',
+      id: assetId,
       name,
       digest: 'sha256:' + (badDigest ? 'changed' : hash),
     }
@@ -80,12 +96,19 @@ child.execFileSync = (cmd, a) => {
       assert(a.includes('prerelease=' + prerelease))
       assert(a.includes('draft=false'))
       tagged = true
-      return JSON.stringify({
+      patches++
+      release = JSON.stringify({
+        id: 902,
         draft: false,
         tag_name: a.find((v) => v.startsWith('tag_name=')).slice(9),
         prerelease,
-        assets: [asset],
+        assets: [{ ...asset, node_id: asset.id }],
       })
+      return release
+    }
+    if (a[0] === 'api' && a[1].endsWith('releases/902') && tagged) {
+      if (uncertain) throw Error('模拟回读超时')
+      return release
     }
     if (a[0] === 'api' && a[1].includes('git/ref/tags/') && tagged) return JSON.stringify({ object: { sha } })
   }
@@ -113,25 +136,61 @@ console.log = (s) => {
 }
 const script = pathToFileURL(join(base, 'scripts/publish-desktop.mjs')).href
 try {
+  process.argv = ['node', 'release', '--plan', 'windows-x64', version, sha]
+  process.env.CI = 'true'
+  await assert.rejects(import(script + '?ci'), /维护机/)
+  delete process.env.CI
+  for (const [platform, v, commit] of [
+    ['mac-arm64', version, sha],
+    ['windows-x64', '9.9.9', sha],
+    ['windows-x64', version, '8'.repeat(40)],
+  ]) {
+    process.argv = ['node', 'release', '--plan', platform, v, commit]
+    await assert.rejects(import(script + '?' + process.argv.join('-')), /用法|批准范围/)
+  }
+  process.argv = ['node', 'release', '--plan', 'windows-x64', version, sha]
+  await import(script + '?planning')
+  const { plan } = report
+  assert.match(plan, /^[a-f0-9]{64}$/)
+  assert(!tagged && !manifest)
   process.argv = ['node', 'release', '13', 'windows-x64']
   badDigest = true
   await assert.rejects(import(script + '?badDigest'), /草稿摘要不符/)
   badDigest = false
   await import(script + '?dry')
   assert(!tagged && !manifest)
-  process.argv.push('--publish', 'not-approved')
+  const { fingerprint } = report
+  process.argv.push('--publish', fingerprint)
+  await assert.rejects(import(script + '?missingPlan'), /用法/)
+  process.argv.push('wrong-plan')
+  await assert.rejects(import(script + '?wrongPlan'), /发布计划/)
+  process.argv[6] = plan
+  assetId = 'replacement'
   await assert.rejects(import(script + '?changed'), /候选已变化/)
-  assert(!tagged && !manifest)
-  process.argv.pop()
-  process.argv.push(report.fingerprint)
+  assetId = 'asset1'
+  master = '8'.repeat(40)
+  await assert.rejects(import(script + '?changedMaster'), /master/)
+  master = sha
+  process.env.RELEASE_REGION = 'cn-test'
+  await assert.rejects(import(script + '?changedTarget'), /计划或环境已变化/)
+  process.env.RELEASE_REGION = 'cn-shanghai'
+  currentCloud = 'https://other.example.org'
+  await assert.rejects(import(script + '?changedCloud'), /官方环境不符/)
+  currentCloud = cloud
   currentBase = 'https://changed.example.org/updates/desktop/'
-  await assert.rejects(import(script + '?changedBase'), /更新地址已变化/)
-  assert(!tagged && !manifest)
+  await assert.rejects(import(script + '?changedBase'), /官方环境不符/)
+  assert(!tagged && !manifest && !patches && !published.size)
   currentBase = updates
+  uncertain = true
+  await assert.rejects(import(script + '?uncertain'), /模拟回读超时/)
+  assert(tagged && patches === 1 && !published.size && !manifest)
+  // Independent clean simulation, not a retry of a partial release.
+  tagged = uncertain = false
+  patches = 0
   await import(script + '?simulated')
-  assert(tagged && manifest && published.size === 2)
+  assert(tagged && patches === 1 && manifest && published.size === 2)
   assert.deepEqual(published.get(name), exe)
-  out('离线模拟通过：只读、指纹不符停止、同一安装包进入草稿和模拟渠道并复核')
+  out('离线模拟通过：计划和报告只读，范围、环境、原件变动或结果不明时停止，成功时复核同一原件')
 } finally {
   process.chdir(base)
   rmSync(temp, { force: true, recursive: true })

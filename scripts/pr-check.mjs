@@ -49,7 +49,7 @@ export function inspect(pr, reviewed, readRun) {
     const id = ci[0].checkSuite.workflowRun.databaseId
     const run = Number.isSafeInteger(id) ? readRun(id) : null
     const linked = run?.pull_requests
-    if (run?.path !== '.github/workflows/ci.yml' || run.event !== 'pull_request' ||
+    if (!fullSha(pr.baseRefOid) || run?.path !== '.github/workflows/ci.yml' || run.event !== 'pull_request' ||
         run.conclusion !== 'success' || run.head_sha !== head ||
         linked?.length !== 1 || linked[0].number !== pr.number ||
         linked[0].head?.sha !== head || linked[0].base?.sha !== pr.baseRefOid)
@@ -70,10 +70,36 @@ export function inspect(pr, reviewed, readRun) {
   return { problems, reviews }
 }
 
+const fullSha = value => /^[a-f0-9]{40}$/.test(value)
+
+// Compare full blob IDs, paths and modes, including whitespace and binary changes.
+// Accept only a direct master merge or an unchanged linear replay onto master.
+export function samePatch(oldBase, oldHead, base, head, cwd = process.cwd()) {
+  if (![oldBase, oldHead, base, head].every(fullSha) || oldBase === base) return false
+  const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], { cwd })
+  const parents = sha => git('show', '-s', '--no-show-signature', '--format=%P', sha).toString().trim()
+  const diff = (a, b) => git('diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames',
+    '--ignore-submodules=none', a, b)
+  if (git('merge-base', '--all', oldHead, base).toString().trim() !== oldBase) return false
+  const patch = diff(oldBase, oldHead)
+  if (!patch.length || !patch.equals(diff(base, head))) return false
+  if (parents(head) === oldHead + ' ' + base) return true
+  while (head !== base && oldHead !== oldBase) {
+    const before = parents(oldHead)
+    const after = parents(head)
+    if (!fullSha(before) || !fullSha(after) || !diff(before, oldHead).equals(diff(after, head)))
+      return false
+    head = after
+    oldHead = before
+  }
+  return head === base && oldHead === oldBase
+}
+
 if (import.meta.main) {
-  const [number, sha] = process.argv.slice(2)
-  if (!/^[1-9]\d*$/.test(number) || !/^[a-f0-9]{40}$/.test(sha)) {
-    console.error('用法 node scripts/pr-check.mjs PR编号 已审完整SHA')
+  const [number, sha, ...sync] = process.argv.slice(2)
+  if (!/^[1-9]\d*$/.test(number) || !fullSha(sha) ||
+      (sync.length && (sync.length !== 3 || sync[0] !== '--sync' || !sync.slice(1).every(fullSha)))) {
+    console.error('用法 node scripts/pr-check.mjs PR编号 已审完整SHA [--sync 原基线SHA 原批准头SHA]')
     process.exit(2)
   }
   try {
@@ -84,9 +110,17 @@ if (import.meta.main) {
       JSON.parse(execFileSync('gh', ['api', '--hostname', 'github.com',
         'repos/goheye/short-drama-studio/actions/runs/' + id], { encoding: 'utf8' })))
     console.log('goheye/short-drama-studio #' + number, pr.headRefOid, '→', pr.baseRefName, pr.baseRefOid)
+    if (sync.length) {
+      let unchanged = false
+      try {
+        unchanged = samePatch(sync[1], sync[2], pr.baseRefOid, pr.headRefOid)
+      } catch { /* Missing history cannot establish equivalence. */ }
+      if (!unchanged) problems.push('无法证明仅同步 master 且补丁未变，需重新确认')
+      else console.log('同步前后补丁一致，仍须核对同一 PR 的原批准记录及最新独立复审。')
+    }
     for (const r of reviews) console.log('审查记录', r.author?.login, r.state)
     for (const issue of problems) console.error('•', issue)
-    console.log('需另核审查独立性及结论、基线变化和适用的 Windows 验收。不会合并。')
+    console.log('需另核负责人批准、审查独立性及结论、基线变化和适用的桌面验收。不会合并。')
     process.exitCode = problems.length ? 1 : 0
   } catch {
     console.error('获取 GitHub 数据失败，请核对 gh、登录权限和 PR 编号')

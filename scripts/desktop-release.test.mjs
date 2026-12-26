@@ -15,6 +15,7 @@ import { verifyRelease, validatePackage } from '../apps/workbench/desktop/manife
 const sha = 'a'.repeat(40)
 const run = {
   id: 10,
+  run_attempt: 1,
   path: '.github/workflows/desktop.yml',
   head_sha: sha,
   head_branch: 'master',
@@ -34,6 +35,7 @@ test('禁止把 PR、错误分支、错误提交和失败记录当作候选', ()
   candidate(run, '10', sha)
   for (const bad of [
     { id: 11 },
+    { run_attempt: undefined },
     { head_branch: 'other' },
     { head_sha: 'b'.repeat(40) },
     { event: 'pull_request' },
@@ -57,6 +59,7 @@ test('签名、更新元数据和下载摘要共用候选原件', () => {
     assert.equal(file.sha256, trusted.sha256)
     assert.throws(() => verifyAsset(name, Buffer.from('changed'), log, platform))
     assert.throws(() => verifyAsset(name, bytes, log, 'another'))
+    assert.throws(() => verifyAsset(name, bytes, log + '\n' + log.replace(digest(bytes), digest('other')), platform))
     assert.notEqual(approvalId({ run, file }), approvalId({ run: { ...run, id: 9 }, file }))
     assert.throws(() => signedFeed(item, privateKey, generateKeyPairSync('ed25519').publicKey))
   }
@@ -103,8 +106,10 @@ test('桌面验包覆盖 Windows 和公开仓库的 Apple Silicon，PR 与手动
   assert.deepEqual(candidate.steps, pr.steps)
   assert.equal(pr.steps.find(s => s.run?.includes('gh release create')).if, candidate.if)
   const ci = workflow('ci')
+  assert.deepEqual(Object.keys(desktop.on).sort(), ['pull_request', 'workflow_dispatch'])
   assert.notEqual(ci.concurrency.group, desktop.concurrency.group)
   for (const flow of [ci, desktop]) {
+    assert.doesNotMatch(JSON.stringify(flow), /publish-desktop\.mjs|RELEASE_KEY|RELEASE_INSTANCE/)
     assert.match(flow.concurrency.group, /github.event.pull_request.number \|\| github.run_id/)
     assert.equal(flow.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")
   }

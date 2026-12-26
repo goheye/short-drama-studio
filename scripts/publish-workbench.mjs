@@ -2,9 +2,8 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { deployment } from './deployment.mjs'
-export async function publish({ dir, version, platform, files, endpoint, id }) {
-  const { region, instance } = deployment()
+export async function publish({ dir, version, platform, files, endpoint, id, target }) {
+  const { region, instance } = target
   const args = ['--region', region, '-i', instance]
   function workbench(command) {
     try {
@@ -68,6 +67,6 @@ export async function publish({ dir, version, platform, files, endpoint, id }) {
       '/latest.json; rmdir ' +
       stage,
   )
-  const check = await fetch(endpoint + '/latest.json', { redirect: 'error' })
+  const check = await fetch(endpoint + '/latest.json', { redirect: 'error', signal: AbortSignal.timeout(15000) })
   if (!check.ok || (await check.text()) !== latest.toString()) throw Error('发布后清单复核失败')
 }

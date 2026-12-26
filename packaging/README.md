@@ -1,6 +1,6 @@
 # 桌面工作台发行
 
-[版本决策](../docs/adr/0029-桌面版本与发布.md) · [客户端需求](../docs/requirements/REQUIREMENTS.md) · [发布技能](../.agents/skills/desktop-release/SKILL.md) · [Actions](../.github/workflows/desktop.yml)
+[版本决策](../docs/adr/0029-桌面版本与发布.md) · [合入与发布确认](../docs/adr/0032-合入与发布确认.md) · [客户端需求](../docs/requirements/REQUIREMENTS.md) · [发布技能](../.agents/skills/desktop-release/SKILL.md) · [Actions](../.github/workflows/desktop.yml)
 
 ## 一次发布要留下什么
 
@@ -8,7 +8,7 @@
 |---|---|
 | Milestone、Issue 与 Project | 版本范围、负责人、依赖、当前状态、复测条件。已合入但未交付的事项留在待发布 |
 | PR、ADR 与 CHANGELOG | 代码变动、取舍和用户能看到的变化 |
-| 候选报告 | 版号、SHA、平台、Run ID、尝试次数、草稿及附件 ID、字节数、SHA-256、报告指纹与审批结论 |
+| 发布计划和候选报告 | 批准依据、范围、版号、SHA、平台、计划指纹、Run ID、尝试次数、草稿及附件 ID、字节数、SHA-256、报告指纹与验收结论 |
 | Git Tag、GitHub Release | 固定提交、用户说明及与候选相同的安装包。预发布带 Prerelease 标识 |
 | 国内渠道与任务验收 | HTTPS 下载复核、签名、客户端检测结果、安装后版本与数据保留情况 |
 
@@ -39,15 +39,28 @@
 
 ## 只在本机演练
 
-运行 `node scripts/tests/release-rehearsal.mjs`。独立进程使用临时密钥和合成安装包，拦截 Git、GitHub、上传和网络调用。检查只读报告无写入、指纹或更新地址变化拒绝发布、模拟草稿、Tag、渠道和摘要回读。此测试已纳入 `make audit`，无法证明远端权限或线上可用性。
+运行 `node scripts/tests/release-rehearsal.mjs`。独立进程使用临时密钥和合成安装包，拦截 Git、GitHub、上传和网络调用。检查计划和报告只读，范围、环境或工件变化时拒绝发布，回查超时不重发，成功时复核草稿、Tag、渠道和摘要。此测试已纳入 `make audit`，无法证明远端权限或线上可用性。
 
 ## 首次预发布前的云端核对
 
 旧反馈服务只接受三段数字版本。首发前按[云端说明](../apps/cloud/README.md)单独部署支持预发布版本的反馈服务，并确认反馈包、诊断报告和事件均能接收 beta 与 rc。只更新桌面会导致提交被拒。使用隔离环境与合成资料验收，未单独批准不部署或投递真实反馈。后续改变版本格式时，同时核对更新清单、运行时和云端契约。
 
+## 按需批准发布
+
+负责人明确批准发布版本、平台及范围，例如「批准将 PR #123 和 #124 作为 1.2.0 发布到 Windows x64」。批准合入、规划版本、单独构建或试装均不授权发布。只有构建请求时跳过发布计划，完成下方构建和只读报告即停。
+
+1. 维护端 Agent 记录批准依据。核对每个 PR 的最终审查、批准与实际合入提交。用 `git log --first-parent "$LAST_TAG..$SHA"` 和 `git diff "$LAST_TAG" "$SHA"` 对照上次实际发布至当前 master 的完整变化，包括版本 PR 和附带改动。首次发行核对完整基线。不得漏项、夹带或仅凭 PR 号推断内容。
+2. 核对 Milestone、版本、锁文件、CHANGELOG 与合入后的主线 CI。将批准范围固定到唯一完整 SHA。在干净、可信且检出该提交的维护机工作区运行下方命令。VERSION 来自批准记录，SHA 来自上述核对。保留输出的 plan 为 PLAN，仅限本次使用。指纹绑定版本、平台、提交、说明、公钥、official 两项地址和部署目标，不读取签名私钥。
+
+~~~sh
+node scripts/publish-desktop.mjs --plan windows-x64 "$VERSION" "$SHA"
+~~~
+
+维护端按批准计划手动启动构建。若已有单独试装的原件，只有负责人明确批准发布覆盖该版本、平台和范围，且能核实该原件及环境时才可沿用，保留原报告指纹，跳过重建。以下任一步发现范围、版本、提交、环境或原件变化，检查失败或状态不明，立即停止并报告。禁止刷新指纹绕过差异、自动重试或重建替换。
+
 ## 构建和验收
 
-版本 PR 经过批准并合入后，按计划执行下列命令。确认工作流所在仓库、分支、运行编号和提交。手动构建会先跑完整 CI，通过后在原生 Windows x64 Runner 验包，公开仓库同时验证 macOS Apple Silicon。Windows 原件存入发布草稿 candidate-运行编号-尝试次数。仅使用本次全流程成功的草稿。若重试，请重跑所有任务。失败或废弃的草稿不能发布，清理前另行确认。
+版本 PR 经过批准并合入后，按计划执行下列命令。核实仓库、分支、本次触发对应的唯一 Run ID、尝试次数和提交，不能直接选最近一次运行。手动构建会先跑完整 CI，通过后在原生 Windows x64 Runner 验包，公开仓库同时验证 macOS Apple Silicon。Windows 原件存入发布草稿 candidate-运行编号-尝试次数。仅使用本次全流程成功的草稿。失败或废弃的草稿不能发布，清理前另行确认。
 
 ~~~sh
 gh workflow run desktop.yml --ref master
@@ -77,20 +90,21 @@ Windows 升级演练只在临时 Runner 中运行。安装目录和测试副本�
 node scripts/publish-desktop.mjs "$RUN_ID" windows-x64
 ~~~
 
-[报告工具](../scripts/publish-desktop.mjs)核对来源、分支、提交、记录、工件和 Runner 日志中的摘要。列出合入范围、用户变更、实际检查结果与未验证项，请负责人确认具体版本、平台和候选。指纹用来识别候选，不能代替授权。
+[报告工具](../scripts/publish-desktop.mjs)核对来源、分支、提交、记录、工件和 Runner 日志中的摘要。保留首次报告的 fingerprint 为 FINGERPRINT。维护端比对计划、实际合入范围、用户变更、运行与草稿身份、原件摘要、必需检查及未验风险。已获发布批准且全部相符，直接继续，无需构建后再次请示。指纹不能代替授权。
 
 ## 获批发布与恢复
 
-在相同提交执行 `node scripts/publish-desktop.mjs "$RUN_ID" windows-x64 --publish "$FINGERPRINT"`。需已登录的 gh、Workbench CLI 和 RELEASE_KEY 指向的 Ed25519 私钥，默认 ~/.config/chuhai-release/signing.pem。私钥只在签名机使用。客户端信任的公钥随包提供。不要把密钥内容写进命令、日志或 GitHub。
+在相同提交执行 `node scripts/publish-desktop.mjs "$RUN_ID" windows-x64 --publish "$FINGERPRINT" "$PLAN"`。需已登录的 gh、Workbench CLI 和 RELEASE_KEY 指向的 Ed25519 私钥，默认 ~/.config/chuhai-release/signing.pem。私钥只在签名机使用。客户端信任的公钥随包提供。不要把密钥内容写进命令、日志或 GitHub。禁止给 PR 或 CI 传递维护凭据。
 
-1. 再次下载原工件，复核指纹、线上版号及签名。维护机 gh 需能读取 official 环境的 WORKBENCH_UPDATES。脚本将其规范化后与候选报告中的更新地址摘要核对，不一致时重新构建并审批。失败立即停止。没有重新打包的步骤。
-2. 核对发布草稿的唯一附件、摘要和目标提交后，原地改为正式版本标签并发布，复查 Tag。此时仓库读者可以下载。
+1. 再次下载原工件，复核报告和计划指纹、当前 master、线上版号及签名。维护机 gh 需能读取 official 环境的 WORKBENCH_UPDATES 和 WORKBENCH_CLOUD。规范化后与构建时的地址摘要比对。缺失或不符即停。
+2. 核对发布草稿的唯一附件、摘要和目标提交后，签名并原地发布，读回 Release 的身份、版本、附件和摘要，复查 Tag 指向。此时仓库读者可以下载。
 3. [上传适配器](../scripts/publish-workbench.mjs)写入 /srv/chuhai-updates/desktop/平台/版本，逐个公网下载验证后原子切换 latest.json。此目录公开可读。每平台同时只运行一个发布命令。
 4. 核对 [签名清单](../apps/workbench/desktop/manifest.ts)、版本和附件摘要。客户端首次启动及每 6 小时检查，也可手动检查。点击后下载，编辑、写入、同步或任务占用时保留待安装状态。真实旧桌面版升级复测通过后才记录升级闭环。
 
 | 失败位置 | 处理 |
 |---|---|
-| 工件或摘要不匹配 | 不签名。确认尝试次数，必要时新建候选重新批准 |
+| 计划、环境、工件或摘要不匹配 | 不签名。保留现场，说明差异，变更计划须重新获得发布批准 |
+| 超时、结果不明或部分成功 | 只读回查草稿、Tag、Release、版本目录与线上清单，报告哪些用户可见和未知项。不得自行重发或清理 |
 | 候选草稿不符或 Tag 被占用 | 停止并检查提交和附件，禁止强推或覆盖现有版本 |
 | GitHub 已发布，国内分发失败 | 记录部分发布，分别读回线上 latest.json 和版本目录判断影响。保留原件，禁止直接重跑。审查修复后使用更高版本 |
 | 清单已切换，用户更新异常 | 先核实可下载性和签名，记录影响。已安装设备不降级，优先更高补丁版本 |

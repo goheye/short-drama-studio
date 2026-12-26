@@ -33,4 +33,7 @@ writeFileSync('out/main/updates.json', JSON.stringify(updates))
 const builder = parse(readFileSync('electron-builder.yml', 'utf8'))
 builder.publish = { provider: 'generic', url: updates || 'https://updates.invalid/' }
 writeFileSync('out/builder.json', JSON.stringify(builder))
-if (updates) console.log('UPDATE_SHA256', createHash('sha256').update(updates).digest('hex'))
+if (updates) {
+  console.log('UPDATE_SHA256', createHash('sha256').update(updates).digest('hex'))
+  console.log('CLOUD_SHA256', createHash('sha256').update(cloud).digest('hex'))
+}

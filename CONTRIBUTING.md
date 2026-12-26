@@ -25,9 +25,10 @@ make build
 1. 在工作区执行 `make audit`、`make check`、`git diff --cached --check`。按[体验验收](docs/design/工作台体验设计.md)和[发行手册](packaging/README.md)补充变更相关验证。
 2. 通过 PR 说明关联任务、实际结果、风险和未验项。需要发布的任务用 `Refs #123`，合并后跟踪至发布。调研或文档验收完成可用 `Closes #123`。
 3. 独立 Agent 或负责人按[审查与复核](docs/engineering/研发环境与自动化.md#独立审查与复核)核对真实差异与最新 SHA。阻断项解决前不合并。CI 缺失、失败、审查提交已过期或合并基线有相关改动时，重新验证。维护者负责最终把关。
-4. 从可信工作区执行 `node scripts/pr-check.mjs 123 已审完整SHA`。汇报 PR 链接、变更、风险、验收结果与未验项，等负责人明确确认该 PR。按[人工合入规则](docs/adr/0026-研发任务与人工合入.md)，新提交需重新确认。
-5. 获准合并后再次运行上述核对，并核对 `gh pr view 123 --json headRefOid,baseRefName,reviewDecision` 和 `gh pr checks 123`。此处 123 是 PR 编号。指定已审 SHA 执行 `gh pr merge 123 --squash --match-head-commit 已审SHA`。合并不会自动发布产品。
-6. 合入执行者负责下列收尾。发布类任务合入后转为待发布，记录渠道、版本、构建与验证结果后再关闭。
+4. 从可信工作区执行 `node scripts/pr-check.mjs 123 已审完整SHA`。汇报 PR 链接、基线与头 SHA、变更、风险、验收结果与未验项，等负责人明确批准该 PR。保留批准对应的记录。
+5. 每次换头都要独立复审最新 SHA。仅同步 master 时，按[同步核对](docs/engineering/研发环境与自动化.md#合入前检查)运行 `node scripts/pr-check.mjs 123 最新已审SHA --sync 原基线SHA 原批准头SHA`。证明补丁未变、无额外改动且复审与当前基线 CI 通过才沿用原批准。实质变化或无法证明时重新确认。
+6. 合入前再运行适用的核对命令，并核对 `gh pr view 123 --json headRefOid,baseRefName,baseRefOid,reviewDecision` 和 `gh pr checks 123`。基线或头变化先停下复核。指定最新已审 SHA 执行 `gh pr merge 123 --squash --match-head-commit 已审SHA`。禁止自动合入。合入不触发发布。
+7. 合入执行者负责下列收尾。发布类任务合入后转为待发布。按[两次确认的决定](docs/adr/0032-合入与发布确认.md)，负责人另行批准发布版本、平台与范围后由维护端执行。记录渠道、版本、构建与验证结果后再关闭。
 
 ## 维护工程经验
 
