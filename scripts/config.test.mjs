@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { deployment } from './deployment.mjs'
 
 test('维护机沿用独立部署文件，CI 不读取该文件，错误不打印输入', (t) => {
@@ -20,6 +20,57 @@ test('维护机沿用独立部署文件，CI 不读取该文件，错误不打�
     (error) => !error.message.includes('private-value'),
   )
 })
+
+test(
+  '反馈预检在无依赖的维护机区分有件、空队列、配置错误和执行失败',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'standalone-triage-'))
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    for (const file of [
+      'scripts/feedback-triage.mjs',
+      'scripts/feedback-inbox.mjs',
+      'scripts/deployment.mjs',
+      'packages/feedback-contracts/index.ts',
+      'packages/feedback-contracts/version.ts',
+    ]) {
+      const target = join(root, file)
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(file, target)
+    }
+    writeFileSync(
+      join(root, 'workbench'),
+      `#!/bin/sh
+case "$QUEUE" in
+  ready|misconfigured) echo '{"exit_code":0,"stdout":"true"}' ;;
+  empty) echo '{"exit_code":0,"stdout":"false"}' ;;
+  error) echo 'private-value' >&2; exit 1 ;;
+esac
+`,
+      { mode: 0o700 },
+    )
+    for (const [queue, expected] of [
+      ['ready', 0],
+      ['empty', 1],
+      ['misconfigured', 2],
+      ['error', 2],
+    ]) {
+      const result = spawnSync(process.execPath, ['scripts/feedback-triage.mjs', 'check'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          HOME: root,
+          PATH: root,
+          QUEUE: queue,
+          RELEASE_INSTANCE: queue === 'misconfigured' ? 'private-value' : 'c'.repeat(32),
+        },
+      })
+      assert.equal(result.status, expected, queue)
+      assert.equal(result.stdout, '')
+      assert.equal(result.stderr.includes('private-value'), false)
+    }
+  },
+)
 
 test('受版本控制的文件不固化服务器 IP 或个人驱动路径', () => {
   const paths = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)

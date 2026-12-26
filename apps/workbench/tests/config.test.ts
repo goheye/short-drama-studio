@@ -42,6 +42,20 @@ test('普通构建忽略地址，官方构建只接收两个有效的公开地�
   }
 })
 
+for (const field of ['WORKBENCH_CLOUD', 'WORKBENCH_UPDATES'] as const) {
+  test(field + ' 构建前拒绝 Fetch 禁用端口，保留可用的 HTTPS 端口', () => {
+    const withPort = (port: number) => ({
+      ...official,
+      [field]: official[field].replace('.org/', '.org:' + port + '/'),
+    })
+    for (const port of [0, 1, 25, 110, 587, 4190, 6667, 10080])
+      assert.throws(() => buildConfig(withPort(port)), new RegExp(field))
+    assert.deepEqual(buildConfig(withPort(443)), buildConfig(official))
+    const config = buildConfig(withPort(8443))
+    assert.equal(new URL(field === 'WORKBENCH_CLOUD' ? config.cloud : config.updates).port, '8443')
+  })
+}
+
 test('没有服务地址时不加载历史账号、不请求网络，退出与本地项目可用', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wb-local-'))
   const original = process.env.WORKBENCH_CLOUD
@@ -81,9 +95,13 @@ test('驱动环境变量优先，CI 跳过仓库外配置，标准 PATH 仍可�
   mkdirSync(config, { recursive: true })
   const js = join(dir, 'driver.mjs')
   writeFileSync(join(config, 'drivers.env'), 'WORKBENCH_DSH=' + js + '\nRELEASE_KEY=ignored')
-  assert.deepEqual(driverConfig({}, dir), { dsh: js, patch: undefined, home: undefined })
+  assert.deepEqual(driverConfig({}, dir), { dsh: js, patch: undefined, home: undefined, modelEnv: undefined })
   assert.equal(driverConfig({ CI: 'true' }, dir).dsh, undefined)
   assert.throws(() => driverConfig({ WORKBENCH_DSH: 'relative' }, dir), /绝对路径/)
+  for (const key of ['GH_TOKEN', 'RELEASE_KEY', 'NODE_OPTIONS', 'CI_JOB_TOKEN', 'MODEL_REF=secret']) {
+    writeFileSync(join(config, 'drivers.env'), 'WORKBENCH_DSH_MODEL_ENV=' + key)
+    assert.throws(() => driverConfig({}, dir), /模型变量名无效/)
+  }
   const path = join(dir, process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
   writeFileSync(path, '', { mode: 0o700 })
   process.env = { ...old, CI: 'true', PATH: dir + (process.platform === 'win32' ? ';' : ':') + old.PATH }
@@ -96,7 +114,7 @@ test('驱动环境变量优先，CI 跳过仓库外配置，标准 PATH 仍可�
 })
 
 test('模型进程只继承系统环境和自身模型配置', () => {
-  for (const engine of ['dsh', 'codex', 'claude'] as const) {
+  for (const engine of ['system', 'codex', 'claude'] as const) {
     const env = agentEnv(engine, {
       PATH: 'bin',
       GH_TOKEN: 'fake',

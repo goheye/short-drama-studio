@@ -29,6 +29,8 @@
 | WORKBENCH_CLOUD | `https://service.example.org` | 同步、反馈服务根地址 |
 | WORKBENCH_UPDATES | `https://feed.example.org/updates/desktop/` | 客户端、打包元数据及获批发布的渠道根目录，不含平台 |
 
+两项地址都要使用 HTTPS。构建时按 [Fetch 禁用端口表](https://fetch.spec.whatwg.org/#port-blocking)检查端口，例如 25 会被拒绝。默认 443 和 8443 等允许的端口可用。此检查不验证网络可达性。
+
 迁移时沿用已安装客户端的实际地址和目录。仅手动主线候选构建步骤设置 WORKBENCH_OFFICIAL=1，校验失败即停止。客户端从应用包内部读取更新地址。开发、第三方和 PR 默认不带地址，打包元数据仅使用保留的 .invalid 占位，更新关闭。CI 不自动检查更新，Windows 走读主动请求本机临时服务。
 
 ## 维护机配置

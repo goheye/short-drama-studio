@@ -1,4 +1,4 @@
-import { agentEnv, driverConfig } from '../config.ts'
+import { dshEnv, driverConfig } from '../config.ts'
 import type { Task, Session, Runtime, Connect } from '../../modules/execution/agentPort.ts'
 import { ImageUnsupported, type Screenshot } from './image.ts'
 import { discussionAccess, taskAccess } from './access.ts'
@@ -55,17 +55,16 @@ function host(workspace: string, readOnly = false) {
       args.push('--patch', path)
     }
   }
+  const useNode = /\.m?js$/.test(cli)
   const env = {
-    ...agentEnv('dsh'),
+    ...dshEnv(driver.modelEnv, useNode ? join(config, '.env') : undefined),
     // 官方 Windows 安装版把凭据和模型配置放在用户 .dsh 中。Linux
     // 源码版继续使用项目内隔离目录，避免不同项目互相污染。
     DSH_HOME: process.platform === 'win32' ? config : dir,
     DSH_AGENTS_HOME: join(dir, 'agents'),
     DSH_PERMISSION_MODE: (readOnly ? discussionAccess : taskAccess).sandbox,
   }
-  const useNode = /\.m?js$/.test(cli)
-  const dot = join(config, '.env')
-  if (useNode) args.unshift(...(existsSync(dot) ? ['--env-file=' + dot] : []), cli)
+  if (useNode) args.unshift(cli)
   const script = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli)
   const command = script ? process.env.ComSpec || 'cmd.exe' : useNode ? process.execPath : cli
   // cmd /s strips the outer quote pair. Expand paths only inside quotes, without CALL's second pass.
