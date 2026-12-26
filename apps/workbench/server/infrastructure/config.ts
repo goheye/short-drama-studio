@@ -79,7 +79,7 @@ const modelVariable = z
   .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
   .refine(
     (name) =>
-      !/^(?:RELEASE|DEPLOY|SIGNING|CSC|APPLE|ALIYUN|ALIBABA_CLOUD|AWS|GH|GITHUB|CI|ACTIONS|RUNNER|NODE|LD|DYLD|WORKBENCH|DSH|GIT|NPM|SSH)(?:_|$)/i.test(
+      !/^(?:RELEASE|DEPLOY|SIGNING|CSC|WIN_CSC|APPLE|ALIYUN|ALIBABA_CLOUD|AWS|GH|GITHUB|CI|ACTIONS|RUNNER|NODE|LD|DYLD|WORKBENCH|DSH|GIT|NPM|SSH)(?:_|$)/i.test(
         name,
       ),
   )

@@ -102,6 +102,12 @@ test('驱动环境变量优先，CI 跳过仓库外配置，标准 PATH 仍可�
     writeFileSync(join(config, 'drivers.env'), 'WORKBENCH_DSH_MODEL_ENV=' + key)
     assert.throws(() => driverConfig({}, dir), /模型变量名无效/)
   }
+  for (const key of ['WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD', 'Win_Csc_Link', 'win_CSC_key_Password']) {
+    writeFileSync(join(config, 'drivers.env'), 'WORKBENCH_DSH_MODEL_ENV=MODEL_REF,' + key)
+    assert.throws(() => driverConfig({}, dir), /保留项/, key)
+  }
+  writeFileSync(join(config, 'drivers.env'), 'WORKBENCH_DSH_MODEL_ENV=MODEL_REF')
+  assert.deepEqual(driverConfig({}, dir).modelEnv, ['MODEL_REF'])
   const path = join(dir, process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
   writeFileSync(path, '', { mode: 0o700 })
   process.env = { ...old, CI: 'true', PATH: dir + (process.platform === 'win32' ? ';' : ':') + old.PATH }

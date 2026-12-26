@@ -94,6 +94,8 @@ test(
       'CI_JOB_TOKEN',
       'ALIBABA_CLOUD_ACCESS_KEY_SECRET',
       'CSC_KEY_PASSWORD',
+      'WIN_CSC_LINK',
+      'WIN_CSC_KEY_PASSWORD',
       'NODE_OPTIONS',
       'PRIVATE_REF',
     ]
