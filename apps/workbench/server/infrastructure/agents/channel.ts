@@ -1,3 +1,4 @@
+import { agentEnv } from '../config.ts'
 import { claudeInput, codexInput, type Screenshot } from './image.ts'
 import { discussionAccess } from './access.ts'
 import { spawn } from 'node:child_process'
@@ -55,7 +56,7 @@ export const openChannel: Open = async (engine, model, cwd, signal) => {
             ...(model ? ['--model', model] : []),
             ...(id ? ['--resume', id] : []),
           ],
-      { cwd, windowsHide: true, stdio: 'pipe' },
+      { cwd, windowsHide: true, env: agentEnv(engine), stdio: 'pipe' },
     )
     child.stdin.on('error', () => {})
     child.stderr.resume()

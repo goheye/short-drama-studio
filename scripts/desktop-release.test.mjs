@@ -67,12 +67,29 @@ test('桌面验包覆盖 Windows 和公开仓库的 Apple Silicon，PR 与手动
   const workflow = name => parse(readFileSync(new URL('../.github/workflows/' + name + '.yml', import.meta.url), 'utf8'))
   const desktop = workflow('desktop')
   const { verify, desktop: pr, candidate } = desktop.jobs
-  assert.deepEqual(Object.values(desktop.jobs).map(j => j['runs-on']).filter(Boolean), ['windows-latest', 'macos-latest', 'windows-latest'])
-  const { mac } = desktop.jobs
+  const { mac, 'mac-candidate': macCandidate } = desktop.jobs
+  assert.deepEqual(Object.keys(desktop.jobs).sort(), ['candidate', 'desktop', 'mac', 'mac-candidate', 'verify'])
+  assert.equal(pr['runs-on'], 'windows-latest')
+  assert.equal(candidate['runs-on'], pr['runs-on'])
+  assert.equal(mac['runs-on'], 'macos-latest')
+  assert.equal(macCandidate['runs-on'], mac['runs-on'])
   assert.equal(mac.permissions, undefined)
-  assert.equal(mac.needs, 'verify')
-  assert.match(mac.if, /!github.event.repository.private/)
-  assert.match(mac.if, /github.event_name == 'pull_request' \|\| needs.verify.result == 'success'/)
+  assert.equal(macCandidate.permissions, undefined)
+  assert.equal(mac.if, "github.event_name == 'pull_request' && !github.event.repository.private")
+  assert.equal(macCandidate.if, verify.if + ' && !github.event.repository.private')
+  assert.deepEqual(macCandidate.steps, mac.steps)
+  for (const job of [candidate, macCandidate]) {
+    assert.equal(job.environment, 'official')
+    assert.equal(job.needs, 'verify')
+    assert.equal(job.steps.filter(s => s.env?.WORKBENCH_OFFICIAL === '1').length, 1)
+  }
+  for (const job of [pr, mac]) {
+    assert.equal(job.environment, undefined)
+    for (const step of job.steps)
+      if (/vars\.|secrets\.|github\.token|WORKBENCH_OFFICIAL/.test(JSON.stringify(step)))
+        assert.equal(step.if, verify.if)
+  }
+  assert.ok(pr.steps.some(step => step.run?.includes('--win --x64 --publish never')))
   assert.ok(mac.steps.some(step => step.run?.includes('--mac --arm64 --publish never')))
   assert.ok(mac.steps.some(step => step.run?.includes('lipo -archs') && step.run.includes('npm run test:desktop')))
   assert.ok(!mac.steps.some(step => step.run?.includes('gh release')))

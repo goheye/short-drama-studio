@@ -21,3 +21,5 @@ deploy.env
 *.pem
 *.p12
 *.pfx
+drivers.env
+renew.env

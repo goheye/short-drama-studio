@@ -7,6 +7,7 @@ export async function cloudRequest(
   body?: unknown,
   base?: number,
 ) {
+  if (!endpoint) throw new Conflict('当前未配置云服务，请使用本地功能。')
   const url = new URL(endpoint)
   if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1') throw new Conflict('需要 HTTPS')
   const zip = Buffer.isBuffer(body)

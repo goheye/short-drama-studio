@@ -6,13 +6,16 @@ import { deployment } from './deployment.mjs'
 export async function publish({ dir, version, platform, files, endpoint, id }) {
   const { region, instance } = deployment()
   const args = ['--region', region, '-i', instance]
+  function workbench(command) {
+    try {
+      return execFileSync('workbench', command, { encoding: 'utf8', stdio: 'pipe' })
+    } catch {
+      throw Error('部署命令失败，请在维护机核实')
+    }
+  }
   function remote(command) {
-    const result = execFileSync(
-      'workbench',
-      ['exec', ...args, '-c', 'set -eu; ' + command + '; echo DEPLOY_OK'],
-      { encoding: 'utf8' },
-    )
-    if (!result.trim().endsWith('DEPLOY_OK')) throw Error(result)
+    const result = workbench(['exec', ...args, '-c', 'set -eu; ' + command + '; echo DEPLOY_OK'])
+    if (!result.trim().endsWith('DEPLOY_OK')) throw Error('部署结果未确认')
   }
   const root = '/srv/chuhai-updates/desktop/' + platform
   const stage = '/tmp/chuhai-release-' + id
@@ -23,7 +26,7 @@ export async function publish({ dir, version, platform, files, endpoint, id }) {
     const file = dir + '/' + name
     const sha = digest(readFileSync(file))
     const tmp = stage + '/' + name
-    execFileSync('workbench', ['upload', file, tmp, ...args], { stdio: 'inherit' })
+    workbench(['upload', file, tmp, ...args])
     remote(
       'echo "' +
         sha +

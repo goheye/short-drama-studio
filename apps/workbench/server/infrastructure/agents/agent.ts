@@ -1,3 +1,4 @@
+import { dshEnv, driverConfig } from '../config.ts'
 import type { Task, Session, Runtime, Connect } from '../../modules/execution/agentPort.ts'
 import { ImageUnsupported, type Screenshot } from './image.ts'
 import { discussionAccess, taskAccess } from './access.ts'
@@ -16,13 +17,13 @@ import { ClientSideConnection, ndJsonStream, PROTOCOL_VERSION } from '@agentclie
 import { resolveDshCommand } from './agent-discovery.ts'
 
 function host(workspace: string, readOnly = false) {
-  const home = homedir(),
-    config = process.env.DSH_HOME || join(home, '.dsh'),
+  const driver = driverConfig(),
+    config = driver.home || join(homedir(), '.dsh'),
     dir = join(workspace, '..', 'runtime')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const cli = resolveDshCommand()
   const args = ['--profile', 'acp']
-  const patch = process.env.WORKBENCH_PATCH
+  const patch = driver.patch
   const profiles = ['headless', 'desktop', 'web']
     .map((name) => join(config, 'profiles', name, 'cordis.patch.yml'))
     .find((path) => existsSync(path))
@@ -54,17 +55,16 @@ function host(workspace: string, readOnly = false) {
       args.push('--patch', path)
     }
   }
+  const useNode = /\.m?js$/.test(cli)
   const env = {
-    ...process.env,
+    ...dshEnv(driver.modelEnv, useNode ? join(config, '.env') : undefined),
     // 官方 Windows 安装版把凭据和模型配置放在用户 .dsh 中。Linux
     // 源码版继续使用项目内隔离目录，避免不同项目互相污染。
     DSH_HOME: process.platform === 'win32' ? config : dir,
     DSH_AGENTS_HOME: join(dir, 'agents'),
     DSH_PERMISSION_MODE: (readOnly ? discussionAccess : taskAccess).sandbox,
   }
-  const useNode = /\.m?js$/.test(cli)
-  const dot = join(config, '.env')
-  if (useNode) args.unshift(...(existsSync(dot) ? ['--env-file=' + dot] : []), cli)
+  if (useNode) args.unshift(cli)
   const script = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cli)
   const command = script ? process.env.ComSpec || 'cmd.exe' : useNode ? process.execPath : cli
   // cmd /s strips the outer quote pair. Expand paths only inside quotes, without CALL's second pass.
@@ -229,11 +229,9 @@ export const dsh =
         },
       }
       return runtime
-    } catch (err) {
+    } catch {
       close()
-      throw Error(
-        'DSH 启动失败，请检查 WORKBENCH_DSH 和 ACP 配置。' + (err instanceof Error ? err.message : ''),
-      )
+      throw Error('DSH 启动失败，请检查 WORKBENCH_DSH 和 ACP 配置。')
     }
   }
 

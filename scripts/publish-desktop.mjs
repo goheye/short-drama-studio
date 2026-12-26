@@ -5,8 +5,17 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { verifyRelease, newer } from '../apps/workbench/desktop/manifest.ts'
-import { candidate, describe, notesFor, signedFeed, verifyAsset, approvalId } from './desktop-release.mjs'
+import {
+  digest,
+  candidate,
+  describe,
+  notesFor,
+  signedFeed,
+  verifyAsset,
+  approvalId,
+} from './desktop-release.mjs'
 import { publish } from './publish-workbench.mjs'
+import { updateBase } from '../apps/workbench/server/infrastructure/config.ts'
 import { deployment } from './deployment.mjs'
 
 const [run, platform, flag, approval, ...extra] = process.argv.slice(2)
@@ -32,7 +41,6 @@ const { version } = JSON.parse(readFileSync('apps/workbench/package.json'))
 const notes = notesFor(readFileSync('CHANGELOG.md', 'utf8'), version)
 const tag = 'v' + version
 const key = readFileSync('apps/workbench/server/release.pub')
-const endpoint = 'https://47.103.176.53/updates/desktop/' + platform
 const dir = mkdtempSync(join(tmpdir(), 'release-'))
 try {
   const source = 'candidate-' + run + '-' + info.run_attempt
@@ -55,7 +63,13 @@ try {
   const files = names.map((name) => verifyAsset(name, readFileSync(join(dir, name)), log, platform))
   const item = describe(platform, version, notes, readFileSync(join(dir, names[0])))
   if (asset.digest !== 'sha256:' + item.sha256) throw Error('草稿摘要不符')
+  const bases = log
+    .split(/\r?\n/)
+    .filter((line) => line.includes(platform))
+    .flatMap((line) => line.match(/ UPDATE_SHA256 ([a-f0-9]{64})$/)?.[1] ?? [])
+  if (bases.length !== 1) throw Error('缺少唯一的候选更新地址摘要')
   const report = {
+    updateDigest: bases[0],
     version,
     platform,
     run,
@@ -71,6 +85,23 @@ try {
   if (!flag) console.log('仅核对候选，未签名、打标签或发布。')
   else {
     if (approval !== fingerprint) throw Error('候选已变化，请重新审批')
+    const base = updateBase(
+      gh(
+        'variable',
+        'get',
+        'WORKBENCH_UPDATES',
+        '--env',
+        'official',
+        '-R',
+        repo,
+        '--json',
+        'value',
+        '-q',
+        '.value',
+      ),
+    )
+    if (digest(base) !== report.updateDigest) throw Error('候选更新地址已变化，停止发布')
+    const endpoint = base + platform
     deployment() // Fail before creating a tag or publishing a Release.
     const current = await fetch(endpoint + '/latest.json', {
       redirect: 'error',
@@ -81,10 +112,17 @@ try {
       const old = verifyRelease(await current.text(), key)
       if (old.platform !== platform || !newer(version, old.version)) throw Error('发布版本必须递增')
     }
-    const secret = readFileSync(
-      process.env.RELEASE_KEY || join(homedir(), '.config/chuhai-release/signing.pem'),
-    )
-    const { metadata, envelope, channel } = signedFeed(item, secret, key)
+    function signCandidate() {
+      try {
+        const secret = readFileSync(
+          process.env.RELEASE_KEY || join(homedir(), '.config/chuhai-release/signing.pem'),
+        )
+        return signedFeed(item, secret, key)
+      } catch {
+        throw Error('请检查本机签名配置和候选公钥')
+      }
+    }
+    const { metadata, envelope, channel } = signCandidate()
     writeFileSync(join(dir, channel), metadata)
     writeFileSync(join(dir, 'latest.json'), envelope)
     const body = [
@@ -135,7 +173,7 @@ try {
       endpoint,
       id: randomUUID(),
     })
-    console.log('渠道已核实', tag, sha, item.sha256, endpoint + '/' + version + '/' + names[0])
+    console.log('渠道已核实', tag, sha, item.sha256)
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })

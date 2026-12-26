@@ -1,19 +1,25 @@
 import { handoff } from './install.ts'
 import { app } from 'electron'
 import updater from 'electron-updater'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { verifyRelease, newer, updateAction, validatePackage } from './manifest.ts'
 import type { UpdateState } from '../shared/contracts/updates.ts'
 import key from '../server/release.pub?raw'
 export function createUpdates(root: string, blocked: () => string, quit: () => Promise<void>) {
   const { autoUpdater: u } = updater
-  const platform = (process.platform === 'win32' ? 'windows' : 'mac') + '-' + process.arch
-  const url = 'https://47.103.176.53/updates/desktop/' + platform + '/'
+  const platform =
+    process.platform === 'win32' && process.arch === 'x64'
+      ? 'windows-x64'
+      : process.platform === 'darwin' && process.arch === 'arm64'
+        ? 'mac-arm64'
+        : ''
+  const base: string = JSON.parse(readFileSync(join(import.meta.dirname, 'updates.json'), 'utf8'))
+  const url = base + platform + '/'
   const file = join(root, 'disable-update-check')
   const state: UpdateState = {
     version: app.getVersion(),
-    active: app.isPackaged && ['win32', 'darwin'].includes(process.platform),
+    active: app.isPackaged && !!base && !!platform,
     auto: !existsSync(file),
     checking: false,
     received: 0,
@@ -89,7 +95,7 @@ export function createUpdates(root: string, blocked: () => string, quit: () => P
       return state.phase === 'downloading'
     },
     start() {
-      if (state.active) {
+      if (state.active && !process.env.CI) {
         const run = () => {
           if (state.auto) void check()
         }

@@ -9,7 +9,7 @@ check: build
 	node apps/cloud/tests/browser.ts
 
 audit:
-	node --test scripts/pr-check.test.mjs scripts/feedback-triage.test.mjs scripts/desktop-release.test.mjs
+	node --test scripts/config.test.mjs scripts/pr-check.test.mjs scripts/feedback-triage.test.mjs scripts/desktop-release.test.mjs
 	node scripts/tests/release-rehearsal.mjs
 	node $(APP)/tests/audit.ts
 
