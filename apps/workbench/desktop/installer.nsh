@@ -36,6 +36,13 @@
 !include "StrFunc.nsh"
 ${StrRep}
 
+ ; Suppress the template's unconditional link. Apply the user's choice in customInstall.
+!define DO_NOT_CREATE_DESKTOP_SHORTCUT
+Var desktopChoice
+Var omitDesktop
+Var libraryPath
+Var libraryLabel
+Var originalPath
 Var installedVersion
 Var selectedPath
 Var pathLabel
@@ -78,7 +85,9 @@ FunctionEnd
   ${If} ${isUpdated}
     SetSilent silent
   ${EndIf}
+  StrCpy $originalPath "$INSTDIR"
   StrCpy $selectedPath "$INSTDIR"
+  ReadRegStr $omitDesktop HKCU "${INSTALL_REGISTRY_KEY}" "OmitDesktop"
   ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
   ReadRegStr $installedVersion HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
   StrCpy $previousMode "new"
@@ -121,6 +130,29 @@ Function ChooseLocation
   ${EndIf}
 FunctionEnd
 
+Function ChooseLibrary
+  Pop $0
+  nsDialogs::SelectFolderDialog "选择父目录，将创建独立的工作台项目库" "$DOCUMENTS"
+  Pop $0
+  ${If} $0 != "error"
+    GetFullPathName $1 "$0\工作台项目库"
+    ${If} ${FileExists} "$1"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "该项目库目录已存在。请选择其他位置，避免覆盖已有文件。"
+      Return
+    ${EndIf}
+    StrCpy $libraryPath "$1"
+    ${NSD_SetText} $libraryLabel "$libraryPath"
+  ${EndIf}
+FunctionEnd
+
+Function ResetPaths
+  Pop $0
+  StrCpy $selectedPath "$originalPath"
+  StrCpy $libraryPath ""
+  ${NSD_SetText} $pathLabel "$selectedPath"
+  ${NSD_SetText} $libraryLabel "默认 · 当前用户的应用数据目录"
+FunctionEnd
+
 Function WorkbenchPage
   !insertmacro MUI_HEADER_TEXT "出海改编工作台 · 桌面版" "版本 ${VERSION}    |    仅供当前用户使用"
   nsDialogs::Create 1018
@@ -147,15 +179,30 @@ Function WorkbenchPage
     ${NSD_CreateLabel} 0 0 100% 36u "准备升级桌面版 $installedVersion → ${VERSION}。$\r$\n$\r$\n将使用原安装位置，保留项目和设置。"
     Pop $0
   ${Else}
-    ${NSD_CreateLabel} 0 0 100% 26u "欢迎安装出海改编工作台。安装后会打开独立窗口，无需浏览器。"
+    ${NSD_CreateLabel} 0 0 100% 11u "欢迎安装出海改编工作台   ·   Windows x64"
     Pop $0
-    ${NSD_CreateLabel} 0 30u 100% 12u "安装位置"
+    ${NSD_CreateLabel} 0 15u 100% 10u "应用位置"
     Pop $0
-    ${NSD_CreateLabel} 0 46u 74% 36u "$selectedPath"
+    ${NSD_CreateLabel} 0 27u 74% 19u "$selectedPath"
     Pop $pathLabel
-    ${NSD_CreateButton} 76% 43u 24% 16u "更改位置…"
+    ${NSD_CreateButton} 76% 23u 24% 16u "更改位置…"
     Pop $0
     ${NSD_OnClick} $0 ChooseLocation
+    ${NSD_CreateLabel} 0 48u 100% 10u "项目库位置"
+    Pop $0
+    ${NSD_CreateLabel} 0 60u 74% 19u "默认 · 当前用户的应用数据目录"
+    Pop $libraryLabel
+    ${NSD_CreateButton} 76% 56u 24% 16u "更改项目库…"
+    Pop $0
+    ${NSD_OnClick} $0 ChooseLibrary
+    ${NSD_CreateLabel} 0 79u 100% 12u "原稿、蓝本、剧本与交付文件随库保存。重装沿用已有库。"
+    Pop $0
+    ${NSD_CreateCheckbox} 0 95u 60% 12u "创建桌面快捷方式"
+    Pop $desktopChoice
+    ${NSD_Check} $desktopChoice
+    ${NSD_CreateButton} 70% 92u 30% 16u "恢复默认位置"
+    Pop $0
+    ${NSD_OnClick} $0 ResetPaths
   ${EndIf}
   ${If} $previousMode != "new"
     ${NSD_CreateLabel} 0 66u 100% 22u "$selectedPath"
@@ -163,9 +210,9 @@ Function WorkbenchPage
   ${EndIf}
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4B3E9C0-5F8B-4BD9-9EF5-2BBE5F7F8C2D}_is1" "DisplayVersion"
   ${If} $0 != ""
-    ${NSD_CreateLabel} 0 90u 100% 25u "检测到旧网页版 $0。旧资料保留在原处，不会自动迁移。卸载旧版前请先确认资料已备份。"
+    ${NSD_CreateLabel} 0 111u 100% 11u "检测到旧网页版 $0。旧资料保留在原处，卸载前请先备份。"
     Pop $0
-    ${NSD_CreateButton} 0 117u 55% 16u "打开 Windows 已安装的应用"
+    ${NSD_CreateButton} 0 123u 55% 15u "打开 Windows 已安装的应用"
     Pop $0
     ${NSD_OnClick} $0 OpenApps
   ${EndIf}
@@ -186,6 +233,23 @@ Function OpenApps
 FunctionEnd
 
 Function WorkbenchLeave
+  ${If} $previousMode == "new"
+    ${NSD_GetState} $desktopChoice $0
+    StrCpy $omitDesktop "false"
+    ${If} $0 != ${BST_CHECKED}
+      StrCpy $omitDesktop "true"
+    ${EndIf}
+    ${If} $libraryPath != ""
+      StrCpy $0 "$selectedPath\"
+      StrLen $1 "$0"
+      StrCpy $2 "$libraryPath\" $1
+      ${If} $0 == $2
+      ${OrIf} ${FileExists} "$libraryPath"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "请选择应用目录之外的全新项目库位置。"
+        Abort
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
   StrCpy $INSTDIR "$selectedPath"
   Call CheckDestination
   ${If} $R9 == 1
@@ -231,7 +295,16 @@ FunctionEnd
   ; Always point the new, distinct desktop edition shortcuts at this executable.
   StrCpy $keepShortcuts "false"
   !insertmacro addStartMenuLink "false"
-  !insertmacro addDesktopLink "false"
+  !undef DO_NOT_CREATE_DESKTOP_SHORTCUT
+  WriteRegStr HKCU "${INSTALL_REGISTRY_KEY}" "OmitDesktop" "$omitDesktop"
+  ${If} $omitDesktop != "true"
+    !insertmacro addDesktopLink "false"
+  ${EndIf}
+  ${If} $libraryPath != ""
+    FileOpen $0 "$INSTDIR\initial-library.txt" w
+    FileWriteUTF16LE $0 "$libraryPath"
+    FileClose $0
+  ${EndIf}
   StrCpy $launchLink "$appExe"
 !macroend
 !endif

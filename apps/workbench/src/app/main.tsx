@@ -11,6 +11,7 @@ import { Delivery } from '../features/delivery/Delivery.tsx'
 import '../shared/appearance/tokens.css'
 import './style.css'
 import '../features/review/review.css'
+import '../features/production/manuscript.css'
 
 import { useProjects } from '../features/projects/useProjects.ts'
 import { reviewModel } from '../features/review/reviewModel.ts'
@@ -53,6 +54,7 @@ function App() {
     >
       <Workspace
         assistantOpen={!!p && desk.open}
+        reading={page === 'script'}
         items={projects}
         current={p?.id}
         busy={busy}

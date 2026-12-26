@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -107,7 +108,7 @@ export async function checkLayout(browser: Browser, url: string) {
       await p
         .locator('.panelBrand img')
         .evaluateAll((imgs) => Promise.all(imgs.map((i) => (i as HTMLImageElement).decode())))
-      if (night) await click('切换到夜航')
+      if (night) await click('切换到深色')
       else await click('编剧助手')
       if (baseline) {
         await baseline.setViewportSize({ width, height })
@@ -229,6 +230,56 @@ export async function checkLayout(browser: Browser, url: string) {
     await p.locator('.aiRefs summary').getByText('名称冲突 · 顾氏董事们').waitFor()
     assert.match(await p.locator('.aiFoot textarea').inputValue(), /顾氏董事们/)
     assert.equal(await p.locator('.aiMsg').count(), 0)
+    view.plan!.confirmed = true
+    view.production.saved = [12, 13]
+    view.production.checked = true
+    const version = view.current.plan!
+    version.map = [12, 13].map((no) => ({ no, original: no }))
+    version.number = 5
+    version.items = ['诺拉', '伊莱', '梅芙', '马丁', '旧灯塔值班室', '灯塔外廊', '礁石滩', '小艇船舱'].map(
+      (name, i) => ({
+        group: i < 4 ? 'people' : 'places',
+        id: 'ref' + i,
+        name,
+        info: i === 1 ? '修船工 · 诺拉的发小' : name,
+        text:
+          i === 1 ? '陪诺拉上岛，熟悉潮汐和旧船。能认出汽笛声，但还不知道它对诺拉意味着什么。' : '合成资料',
+      }),
+    )
+    const text = readFileSync(join(import.meta.dirname, '../prototype/desktop/episode.txt'), 'utf8')
+    await p.route('**/api/projects/layout/scripts/2', (r) =>
+      r.fulfill({ json: [12, 13].map((no) => ({ no, original: no, text, manual: false, revision: 1 })) }),
+    )
+    await p.evaluate(() => {
+      localStorage.setItem('layout', 'script')
+      localStorage.setItem('workbench-appearance', 'light')
+    })
+    await p.reload()
+    await p.locator('#script-12').waitFor()
+    if (await p.locator('.aiDesk').count()) await p.getByTitle('收起助手').click()
+    assert.equal(await p.locator('.passage').count(), 5)
+    assert.equal(await p.locator('.copytext').count(), 74)
+    await p.getByTitle('标记第 8 行待核').click()
+    await p.getByLabel('待核说明').fill('第 14 集才知道暗号。核对伊莱这句是否说早了。')
+    await click('标记待核')
+    await p.locator('[data-row="7"] .role').click()
+    await p.locator('.referencePane h2').getByText('伊莱').waitFor()
+    await capture(p, 'review-1440')
+    await p.locator('.timeline').last().click()
+    await p.locator('#script-13').waitFor()
+    await click('回到原处')
+    await p.locator('#script-12').waitFor()
+    await p.setViewportSize({ width: 1250, height: 820 })
+    await click('切换到深色')
+    await click('只查此人对白')
+    assert.equal(await p.locator('.readingIndex .excerpt').count(), 11)
+    await capture(p, 'lines-1250')
+    await p.keyboard.press('Control+f')
+    await p.locator('.readControls input').fill('白瓷杯')
+    await p.locator('.readControls input').press('Enter')
+    await p.locator('[data-row="1"].found').waitFor()
+    await p.setViewportSize({ width: 900, height: 600 })
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
     console.log('设计验收通过 · 固定工具栏、五类目录、分组搜索、线索、末集、窄屏')
   } finally {

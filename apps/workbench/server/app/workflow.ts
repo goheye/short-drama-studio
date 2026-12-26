@@ -70,8 +70,8 @@ export class Workflow {
       const stage =
         job?.stage ??
         (phase === 'understand' ? 'source' : phase === 'design' || phase === 'reduce' ? 'plan' : 'write')
-      const config = resolveStage(settings(store.root), stage)
-      record(store.root, {
+      const config = resolveStage(settings(store.device), stage)
+      record(store.device, {
         event: 'task',
         task: key,
         stage,
@@ -133,12 +133,12 @@ export class Workflow {
             break
           }
         }
-      record(store.root, { event: 'finished', task: key, retries })
+      record(store.device, { event: 'finished', task: key, retries })
     } catch (e) {
-      if (ctl.signal.aborted) record(store.root, { event: 'cancelled', task: key })
+      if (ctl.signal.aborted) record(store.device, { event: 'cancelled', task: key })
       if (!ctl.signal.aborted) {
         const error = e instanceof Error ? e.message : '任务中断'
-        record(store.root, {
+        record(store.device, {
           event: /429|503|限流/.test(error)
             ? 'rate-limit'
             : /timeout|超时/i.test(error)

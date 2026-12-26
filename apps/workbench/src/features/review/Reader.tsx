@@ -1,5 +1,4 @@
 import { useFeedbackEpisode } from '../feedback/Feedback.tsx'
-import { Skyline } from '../../shared/appearance/Skyline.tsx'
 import { ReviewDirectory } from './ReviewDirectory.tsx'
 import { useAssistant } from '../assistant/Assistant.tsx'
 import { changed } from '../../../shared/domain/model.ts'
@@ -239,9 +238,6 @@ export function Reader({
         <div className="pad">
           {!ep && (
             <div className="recordMast">
-              {group === 'places' && /医院|病房|诊所|码头|船|渡口|港口/.test(label) && (
-                <Skyline medical={/医院|病房|诊所/.test(label)} />
-              )}
               <strong>{groups[group]}</strong>
               <h2>{label}</h2>
               <small>{r.info}</small>

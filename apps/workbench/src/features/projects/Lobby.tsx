@@ -1,4 +1,3 @@
-import { Harbor } from '../../shared/appearance/Harbor.tsx'
 import { useState } from 'react'
 import { ArrowRight, Clapperboard, Upload } from 'lucide-react'
 
@@ -71,7 +70,6 @@ export function Lobby({
       </header>
       <main className="wrap lobby">
         <div className="intro">
-          <Harbor />
           <h1>从一份原稿开始改编</h1>
           <p>先核对人物与故事，再审阅改编蓝本。确认方向后，按集写作与交付。</p>
         </div>

@@ -97,10 +97,17 @@ export class ProjectDatabase {
       ),
     )
   }
-  root: string
-  constructor(root: string) {
-    this.root = root
-    mkdirSync(root, { recursive: true })
+  private readonly directory: string
+  private readonly external: boolean
+  get root() {
+    if (this.external && !existsSync(join(this.directory, '.workbench-library')))
+      throw Error('项目库不可用，请重新连接存储设备。')
+    return this.directory
+  }
+  constructor(root: string, external = false) {
+    this.directory = root
+    this.external = external
+    if (!external) mkdirSync(root, { recursive: true })
   }
   private file(id: string) {
     return join(this.root, id, 'project.sqlite')

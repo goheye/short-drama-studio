@@ -28,27 +28,34 @@ function json(req: Query, limit = 1500000) {
   if (req.data.length > limit) throw new Conflict('输入过长')
   return JSON.parse(Buffer.from(req.data).toString())
 }
-export function application(root: string, host?: Connect, open?: Open) {
+export function application(root: string, host?: Connect, open?: Open, library = root) {
   const feedback = new FeedbackSessions(root, open)
   const discussions = new Discussions(open)
-  const store = new Projects(root)
+  const store = new Projects(library, root)
   const sync = new Sync(store)
   const flow = new Workflow(store, host)
   const instance = randomUUID()
   let closing = false
   let writes = 0
+  let maintaining = false
   const editors = new Map<string, number>()
   const blocked = (verifyDisk = false) => {
     for (const [id, until] of editors) if (until < Date.now()) editors.delete(id)
+    if (maintaining) return '项目库维护中。'
     if (editors.size) return '请先保存或关闭编辑窗口。'
     if (writes) return '正在保存，请稍后重试。'
     if (sync.status().busy) return '正在同步，请完成后再试。'
-    if (flow.running.size || (verifyDisk && store.list().some((p) => p.running)))
-      return '正在执行任务，请完成后再试。'
+    if (flow.running.size) return '正在执行任务，请完成后再试。'
+    if (verifyDisk && store.list().some((p) => p.running)) return '正在执行任务，请完成后再试。'
     return ''
   }
   async function exit() {
-    const reason = blocked(true)
+    let reason
+    try {
+      reason = blocked(true)
+    } catch {
+      return '请重新连接项目库后再退出。'
+    }
     if (closing || reason) return reason || '正在退出'
     closing = true
     try {
@@ -67,7 +74,7 @@ export function application(root: string, host?: Connect, open?: Open) {
     let writing = false
     try {
       const path = req.url.split('?')[0]
-      if (closing) return send({ error: '工作台正在关闭' }, 503)
+      if (closing || (maintaining && req.method === 'POST')) return send({ error: '工作台正在关闭' }, 503)
       if (path === '/api/runtime' && req.method === 'GET')
         return send({ ...runtime, instance, busy: !!blocked() })
       if (path === '/api/runtime/editor' && req.method === 'POST') {
@@ -215,7 +222,7 @@ export function application(root: string, host?: Connect, open?: Open) {
         if (action === 'scripts' && arg) return send(store.scripts(id, Number(arg)))
         if (action === 'exports' && index && v.production.exports.some((e) => e.id === arg)) {
           const name = names[Number(index)]
-          const data = await readFile(join(root, id, 'exports', arg, name))
+          const data = await readFile(join(library, id, 'exports', arg, name))
           return {
             code: 200,
             name,
@@ -250,6 +257,23 @@ export function application(root: string, host?: Connect, open?: Open) {
   store.recover()
   sync.start()
   return {
+    async maintenance(
+      fn: () => Promise<{ restart?: boolean; message?: string; error?: string; bytes?: number }>,
+    ) {
+      const error = blocked(true)
+      if (error || closing) return { error: error || '工作台正在关闭' }
+      maintaining = sync.paused = true
+      try {
+        const result = await fn()
+        if (result.restart) {
+          closing = true
+          sync.stop()
+        }
+        return result
+      } finally {
+        maintaining = sync.paused = false
+      }
+    },
     dispatch,
     blocked,
     exit,

@@ -1,8 +1,14 @@
 import { fork } from 'node:child_process'
 import { join } from 'node:path'
 import type { EventMessage, Query, RequestMessage } from '../shared/contracts/desktop.ts'
-export function startService(dir: string, root: string, finished: (id: string) => void, failed: () => void) {
-  const child = fork(join(dir, 'worker.mjs'), [root], {
+export function startService(
+  dir: string,
+  root: string,
+  finished: (id: string) => void,
+  failed: () => void,
+  device = root,
+) {
+  const child = fork(join(dir, 'worker.mjs'), [root, device], {
     execPath: join(dir, process.platform === 'win32' ? 'node.exe' : 'node'),
     cwd: dir,
     // The GUI has no console to inherit. Keep only the service IPC on Windows.

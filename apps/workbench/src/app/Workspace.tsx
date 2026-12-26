@@ -25,6 +25,7 @@ const tight = window.matchMedia('(max-width: 1359px)')
 
 export function Workspace({
   assistantOpen,
+  reading,
   children,
   items,
   current,
@@ -34,6 +35,7 @@ export function Workspace({
   manage,
 }: {
   assistantOpen: boolean
+  reading: boolean
   children: ReactNode
   items: ProjectRow[]
   current?: string
@@ -49,6 +51,11 @@ export function Workspace({
     show(false)
     ui.toggle(true)
   }
+  useEffect(() => {
+    const openAccount = () => ui.toggle(true)
+    window.addEventListener('account-workbench', openAccount)
+    return () => window.removeEventListener('account-workbench', openAccount)
+  }, [ui.toggle])
   const [small, resize] = useState(narrow.matches)
   const [collapsed, fold] = useState(() => readPreference(preference))
   const [drawer, show] = useState(false)
@@ -61,7 +68,7 @@ export function Workspace({
   const match = (row: ProjectRow) => row.name.toLowerCase().includes(query.trim().toLowerCase())
   const [limited, limit] = useState(tight.matches)
   const [expanded, expand] = useState(false)
-  const autoFold = !small && limited && assistantOpen
+  const autoFold = !small && (reading || (limited && assistantOpen))
   const mini = !small && (autoFold ? !expanded : collapsed === null ? limited : collapsed === 'yes')
   useEffect(() => {
     const change = () => limit(tight.matches)

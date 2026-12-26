@@ -1,5 +1,6 @@
 import {
   app,
+  ipcMain,
   BrowserWindow,
   Menu,
   Notification,
@@ -12,7 +13,9 @@ import {
 } from 'electron'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { activeLibrary } from './locations.ts'
+import { management } from './management.ts'
+import { extname, join, dirname } from 'node:path'
 import { startService } from './service.ts'
 import { createUpdates } from './updates.ts'
 const scheme = 'workbench'
@@ -51,8 +54,14 @@ function bounds() {
 async function boot() {
   const renderer = join(import.meta.dirname, '../renderer')
   const icon = nativeImage.createFromPath(join(renderer, 'icon.png'))
-  const data = join(root, 'library')
-  mkdirSync(data, { recursive: true })
+  const device = join(root, 'library')
+  mkdirSync(device, { recursive: true })
+  const data = activeLibrary(
+    root,
+    app.isPackaged && process.platform === 'win32' && !app.commandLine.hasSwitch('user-data-dir')
+      ? dirname(app.getPath('exe'))
+      : undefined,
+  )
   const service = startService(
     app.isPackaged ? join(process.resourcesPath, 'service') : join(import.meta.dirname, '../service'),
     data,
@@ -69,17 +78,34 @@ async function boot() {
       dialog.showErrorBox('工作台已停止', '业务进程异常退出，请重新打开工作台。')
       app.exit(1)
     },
+    device,
   )
   await service.ready
+  const storage = management(
+    root,
+    data,
+    service,
+    () => win,
+    () => {
+      exiting = true
+      updates.stop()
+      app.relaunch()
+      app.quit()
+    },
+  )
   const updates = createUpdates(
     root,
-    () => service.busy,
+    () => (storage.busy ? '正在管理项目库' : service.busy),
     () => quit(true),
   )
   async function quit(install = false) {
     if (requested) return
     requested = true
-    const error = updates.downloading ? '正在下载更新。' : await service.exit()
+    const error = storage.busy
+      ? '正在管理项目库。'
+      : updates.downloading
+        ? '正在下载更新。'
+        : await service.exit()
     if (error) {
       requested = false
       show()
@@ -105,7 +131,7 @@ async function boot() {
   ses.setPermissionRequestHandler((_, permission, cb) => cb(permission === 'clipboard-sanitized-write'))
   ses.setPermissionCheckHandler((_, permission) => permission === 'clipboard-sanitized-write')
   ses.on('will-download', (_, item) =>
-    item.setSaveDialogOptions({ defaultPath: join(app.getPath('downloads'), item.getFilename()) }),
+    item.setSaveDialogOptions({ defaultPath: join(storage.status().downloads, item.getFilename()) }),
   )
   protocol.handle(scheme, async (req) => {
     try {
@@ -115,6 +141,12 @@ async function boot() {
       if (path.startsWith('/api/')) {
         if (!['POST', 'GET'].includes(req.method) || Number(req.headers.get('content-length')) > 16000000)
           return new Response(null, { status: 400 })
+        if (path === '/api/storage') {
+          if (req.method === 'GET') return Response.json(storage.status())
+          if (requested || updates.downloading || req.headers.get('content-type') !== 'application/json')
+            return Response.json({ error: '请等待更新结束。' }, { status: 409 })
+          return Response.json(await storage.action((await req.json()).action))
+        }
         if (path === '/api/updates')
           return Response.json(
             req.method === 'GET' ? updates.status() : await updates.action(await req.json()),
@@ -157,6 +189,12 @@ async function boot() {
     show: false,
     icon,
     autoHideMenuBar: true,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: { height: 38, color: '#00000000', symbolColor: '#545953' },
+        }
+      : {}),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
@@ -165,6 +203,10 @@ async function boot() {
       backgroundThrottling: false,
     },
   })
+  if (process.platform === 'win32')
+    ipcMain.on('caption-theme', (e, dark) => {
+      if (e.sender === win.webContents) win.setTitleBarOverlay({ symbolColor: dark ? '#e5e7e6' : '#343735' })
+    })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.on('render-process-gone', () => {
