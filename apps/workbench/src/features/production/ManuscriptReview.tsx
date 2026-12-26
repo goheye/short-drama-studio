@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Manuscript, Version } from '../../../shared/domain/model.ts'
-import { parseBody, sceneBlocks, type Token } from '../../../shared/domain/body.ts'
+import { parseBody, sceneBlocks, serialize, type Token } from '../../../shared/domain/body.ts'
 import { Dialog } from '../../shared/Dialog.tsx'
 import type { Run } from '../../shared/Run.ts'
 import { useAssistant } from '../assistant/Assistant.tsx'
@@ -65,7 +65,7 @@ export function ManuscriptReview({
   const [person, filter] = useState(''),
     [active, select] = useState(''),
     [query, search] = useState('')
-  const [hit, focus] = useState(-1),
+  const [hit, focus] = useState<{ row: number; scene?: number }>(),
     [scene, track] = useState(0),
     [progress, measure] = useState(0)
   const [emphasis, emphasize] = useState(false)
@@ -123,21 +123,22 @@ export function ManuscriptReview({
     select(key)
     display('资料')
   }
-  function jump(row: number, no = s.no) {
+  function jump(row: number, no = s.no, scene?: number) {
     remember({ no: s.no, top: container.current!.scrollTop })
     if (no !== s.no) {
       next.current = { row }
       openEpisode(no)
-    } else locate(row)
+    } else locate(row, scene)
     if (innerWidth < 1000) {
       nav('')
       tab('')
     }
   }
-  function locate(row: number) {
-    const el = container.current?.querySelector<HTMLElement>('[data-row="' + row + '"]')
+  function locate(row: number, scene?: number) {
+    const scope = scene === undefined ? '' : '[data-scene="' + scene + '"]'
+    const el = container.current?.querySelector<HTMLElement>(scope + '[data-row="' + row + '"]')
     if (el) el.scrollIntoView({ block: 'center', container: 'nearest' } as ScrollIntoViewOptions)
-    focus(row)
+    focus({ row, scene })
   }
   function goBack() {
     if (!origin) return
@@ -145,7 +146,7 @@ export function ManuscriptReview({
       next.current = { top: origin.top }
       openEpisode(origin.no)
     } else container.current!.scrollTop = origin.top
-    focus(-1)
+    focus(undefined)
     remember(undefined)
   }
   function scroll() {
@@ -165,7 +166,7 @@ export function ManuscriptReview({
     next.current = {}
     search('')
     filter('')
-    focus(-1)
+    focus(undefined)
     container.current!.scrollTop = dest.top ?? 0
     if (dest.row !== undefined) locate(dest.row)
     scroll()
@@ -205,7 +206,7 @@ export function ManuscriptReview({
       rows[row] = text.trim()
       const after = rows.join('\n\n')
       if (!(await run({ type: 'save', no: s.no, revision: s.revision, text: after }))) return
-      record([{ row, before: s, after }, ...edits])
+      record([{ row, before: s, after: serialize(parseBody(after, plan.items), 'plain') }, ...edits])
       display('修改')
     }
     edit(undefined)
@@ -274,8 +275,14 @@ export function ManuscriptReview({
               if (query) nav('搜索')
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && matches.length)
-                jump(matches[(matches.findIndex((p) => p.row === hit) + 1) % matches.length].row)
+              if (e.key === 'Enter' && matches.length) {
+                const m =
+                  matches[
+                    (matches.findIndex((p) => p.row === hit?.row && p.scene === hit.scene) + 1) %
+                      matches.length
+                  ]
+                jump(m.row, s.no, m.scene)
+              }
               if (e.key === 'Escape') {
                 search('')
                 nav('场次')
@@ -318,7 +325,7 @@ export function ManuscriptReview({
                       className="sceneItem"
                       aria-current={scene === i ? 'location' : undefined}
                       key={i}
-                      onClick={() => jump(b[0].row)}
+                      onClick={() => jump(b[0].row, s.no, i)}
                     >
                       <small>{number(i + 1)}</small>
                       <span>{b[0].tokens[0].text.slice(1, -4)}</span>
@@ -360,7 +367,7 @@ export function ManuscriptReview({
                   {lines
                     .filter((l) => !person || l.id === person)
                     .map((l, i) => (
-                      <button className="excerpt" key={i} onClick={() => jump(l.row)}>
+                      <button className="excerpt" key={i} onClick={() => jump(l.row, s.no, l.scene)}>
                         <small>
                           {s.no}-{l.scene + 1}　{roles.find((r) => r.id === l.id)?.name}
                         </small>
@@ -373,7 +380,7 @@ export function ManuscriptReview({
                 <>
                   <small>本集匹配 {matches.length} 行</small>
                   {matches.map((p, i) => (
-                    <button className="excerpt" key={i} onClick={() => jump(p.row)}>
+                    <button className="excerpt" key={i} onClick={() => jump(p.row, s.no, p.scene)}>
                       <small>
                         {s.no}-{p.scene + 1} · 第 {p.row + 1} 行
                       </small>
@@ -409,11 +416,12 @@ export function ManuscriptReview({
                       className={
                         'manuscriptRow' +
                         (j ? '' : ' sceneLine') +
-                        (hit === row ? ' found' : '') +
+                        (hit?.row === row && (hit.scene === undefined || hit.scene === i) ? ' found' : '') +
                         (flagged ? ' flagged' : '')
                       }
                       key={j}
                       data-row={row}
+                      data-scene={i}
                     >
                       <button
                         title={'标记第 ' + (row + 1) + ' 行待核'}
@@ -505,7 +513,7 @@ export function ManuscriptReview({
                     )}
                   </div>
                   {mentions.map((m, i) => (
-                    <button className="excerpt" key={i} onClick={() => jump(m.row)}>
+                    <button className="excerpt" key={i} onClick={() => jump(m.row, s.no, m.scene)}>
                       <small>
                         {s.no}-{m.scene + 1} · 第 {m.row + 1} 行
                       </small>

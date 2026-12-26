@@ -35,7 +35,7 @@ export class Projects {
   readonly device: string
   constructor(root: string, device = root) {
     this.device = device
-    this.db = new ProjectDatabase(root, root !== device)
+    this.db = new ProjectDatabase(root, device)
   }
   get root() {
     return this.db.root

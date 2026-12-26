@@ -20,7 +20,7 @@ import { unzipSync } from 'fflate'
 import { projectPattern, verifyZip } from '../../../packages/sync-contracts/validate.ts'
 import { projectSnapshot, restore } from '../server/infrastructure/persistence/sync-snapshot.ts'
 import { Projects } from '../server/modules/projects/store.ts'
-import { outside, preference } from './locations.ts'
+import { outside, bindLibrary, activeLibrary } from './locations.ts'
 import { runtime } from '../server/infrastructure/desktop/runtime.ts'
 import type { State } from '../shared/domain/model.ts'
 
@@ -29,12 +29,13 @@ async function hash(path: string) {
   for await (const chunk of createReadStream(path)) h.update(chunk)
   return h.digest('hex')
 }
-function inventory(root: string) {
+function inventory(root: string, backup: boolean) {
   const files: string[] = [],
     dirs: string[] = []
   let bytes = 0,
     temp = 0
   function visit(rel: string) {
+    if (backup && rel.split(/[\\/]/)[1] === 'workspace') return
     const path = join(root, rel),
       stat = lstatSync(path)
     if (stat.isDirectory()) {
@@ -80,7 +81,7 @@ export async function maintain(root: string, local: string, action: string, path
       rmSync(tmp, { recursive: true, force: true })
     }
   }
-  const { projects, files, dirs, bytes, temp } = inventory(root)
+  const { projects, files, dirs, bytes, temp } = inventory(root, action === 'backup')
   if (action === 'space') return { bytes, temp, count: projects.length }
   outside(root, path)
   outside(local, path)
@@ -112,7 +113,7 @@ export async function maintain(root: string, local: string, action: string, path
     db.get(id)
     db.episodes(id)
   }
-  writeFileSync(join(folder, '.workbench-library'), '1', { flag: 'wx', flush: true })
-  preference(local, 'library', folder)
+  if (activeLibrary(local) !== root) throw Error('源项目库已更换')
+  bindLibrary(local, folder)
   return { restart: true }
 }

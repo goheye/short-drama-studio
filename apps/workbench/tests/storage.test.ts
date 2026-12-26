@@ -7,6 +7,7 @@ import {
   writeFileSync,
   readFileSync,
   renameSync,
+  symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +17,7 @@ import { Projects } from '../server/modules/projects/store.ts'
 import { word } from './fixture.ts'
 import { readWord } from '../server/infrastructure/documents/word.ts'
 import { maintain } from '../desktop/storage.ts'
-import { activeLibrary } from '../desktop/locations.ts'
+import { activeLibrary, InitialLocationError, bindLibrary } from '../desktop/locations.ts'
 function setup() {
   const home = mkdtempSync(join(tmpdir(), 'workbench-lib-'))
   function sub(name: string) {
@@ -59,12 +60,18 @@ test('迁移保留旧库与项目同步标识，凭据留在本机', async () =>
   renameSync(path, path + '-detached')
   assert.throws(() => live.create('不能写入', { data, episodes: readWord(data) }), /不可用/)
   assert.ok(!existsSync(path))
+  mkdirSync(path)
+  bindLibrary(install, path)
+  assert.throws(() => activeLibrary(local), /不可用/)
+  assert.throws(() => live.list(), /不可用/)
 })
 test('备份只含项目白名单，重复恢复互不覆盖，损坏不入库', async () => {
   const { local, backup, root, store } = setup()
   const data = word(2),
     { id } = store.create('测试', { data, episodes: readWord(data) })
   writeFileSync(join(root, id, 'workspace', 'log'), 'private')
+  symlinkSync(backup, join(root, id, 'workspace', 'linked'), 'junction')
+  await assert.rejects(maintain(root, local, 'move', backup))
   await maintain(root, local, 'backup', backup)
   const folder = join(backup, readdirSync(backup)[0])
   const file = join(folder, readdirSync(folder)[0])
@@ -80,4 +87,15 @@ test('备份只含项目白名单，重复恢复互不覆盖，损坏不入库',
     assert.ok(!existsSync(join(root, copy, 'sync.json')))
   }
   assert.equal(store.get(id).name, '测试')
+})
+
+test('首装位置被占用时保留原文件并允许重新选址', () => {
+  const { local, install, dest, backup } = setup()
+  const path = join(dest, '工作台项目库')
+  writeFileSync(join(install, 'initial-library.txt'), path, 'utf16le')
+  mkdirSync(path)
+  writeFileSync(join(path, 'keep'), '原资料')
+  assert.throws(() => activeLibrary(local, install), InitialLocationError)
+  assert.equal(activeLibrary(local, install, backup), join(backup, '工作台项目库'))
+  assert.equal(readFileSync(join(path, 'keep'), 'utf8'), '原资料')
 })

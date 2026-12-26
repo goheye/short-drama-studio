@@ -1,3 +1,4 @@
+import { binding, marker } from '../server/infrastructure/persistence/library.ts'
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +7,6 @@ import {
   renameSync,
   writeFileSync,
   realpathSync,
-  statSync,
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -22,33 +22,30 @@ export function preference(root: string, key: 'library' | 'exports', path: strin
   writeFileSync(tmp, path, { flag: 'wx', flush: true })
   renameSync(tmp, file)
 }
-export function activeLibrary(root: string, install?: string) {
-  const base = join(root, 'library'),
-    file = join(root, 'library.path')
-  if (existsSync(file)) {
-    const value = readFileSync(file, 'utf8')
-    if (
-      !isAbsolute(value) ||
-      !statSync(value, { throwIfNoEntry: false })?.isDirectory() ||
-      !existsSync(join(value, '.workbench-library'))
-    )
-      throw Error('项目库不可用。请重新连接存储设备后再启动。\n' + value)
-    return value
-  }
-  const seed = install && join(install, 'initial-library.txt')
-  if (
-    seed &&
-    existsSync(seed) &&
-    (!existsSync(base) || !readdirSync(base).some((x) => x.startsWith('review-')))
-  ) {
-    const path = readFileSync(seed, 'utf16le').replace(/^\uFEFF/, '')
+export function bindLibrary(root: string, path: string) {
+  const id = randomUUID()
+  writeFileSync(join(path, marker), id, { flag: 'wx', flush: true })
+  preference(root, 'library', JSON.stringify({ path, id }))
+  return path
+}
+export class InitialLocationError extends Error {}
+export function activeLibrary(root: string, install?: string, retry?: string) {
+  const base = join(root, 'library')
+  if (existsSync(join(root, 'library.path'))) return binding(root).path
+  if (!install) return base
+  const seed = join(install, 'initial-library.txt')
+  if (!existsSync(seed) || (existsSync(base) && readdirSync(base).some((x) => x.startsWith('review-'))))
+    return base
+  try {
+    const path = retry ? join(retry, '工作台项目库') : readFileSync(seed, 'utf16le').replace(/^\uFEFF/, '')
     if (!isAbsolute(path)) throw Error('项目库位置无效')
-    outside(install!, join(path, '..'))
+    outside(install, join(path, '..'))
     outside(root, join(path, '..'))
     mkdirSync(path)
-    writeFileSync(join(path, '.workbench-library'), '1', { flag: 'wx' })
-    preference(root, 'library', path)
-    return path
+    return bindLibrary(root, path)
+  } catch {
+    throw new InitialLocationError(
+      '无法创建项目库。请选择有写入权限且没有同名项目库的其他父目录。已有内容会保留。',
+    )
   }
-  return base
 }

@@ -1,3 +1,4 @@
+import { binding, checkLibrary } from './library.ts'
 import { projectRow } from '../../../shared/domain/projects.ts'
 import {
   changed,
@@ -98,16 +99,19 @@ export class ProjectDatabase {
     )
   }
   private readonly directory: string
-  private readonly external: boolean
+  private readonly identity?: string
   get root() {
-    if (this.external && !existsSync(join(this.directory, '.workbench-library')))
-      throw Error('项目库不可用，请重新连接存储设备。')
+    if (this.identity) checkLibrary(this.directory, this.identity)
     return this.directory
   }
-  constructor(root: string, external = false) {
+  constructor(root: string, device = root) {
     this.directory = root
-    this.external = external
-    if (!external) mkdirSync(root, { recursive: true })
+    if (root === device) mkdirSync(root, { recursive: true })
+    else {
+      const { path, id } = binding(join(device, '..'))
+      if (path !== root) throw Error('项目库位置已改变')
+      this.identity = id
+    }
   }
   private file(id: string) {
     return join(this.root, id, 'project.sqlite')

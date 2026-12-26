@@ -342,7 +342,7 @@ try {
   await click('第 1 集')
   await shot('script')
   await page.getByTitle('修改第 2 行').click()
-  await page.getByLabel('修改原句').fill('@陈露{请签收。}')
+  await page.getByLabel('修改原句').fill('@陈露｛请签收。｝')
   await click('保存这句')
   await page.locator('#script-1 .dialogue').getByText('请签收').waitFor()
   await click('撤销此次修改')

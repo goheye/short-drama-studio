@@ -248,7 +248,15 @@ export async function checkLayout(browser: Browser, url: string) {
     )
     const text = readFileSync(join(import.meta.dirname, '../prototype/desktop/episode.txt'), 'utf8')
     await p.route('**/api/projects/layout/scripts/2', (r) =>
-      r.fulfill({ json: [12, 13].map((no) => ({ no, original: no, text, manual: false, revision: 1 })) }),
+      r.fulfill({
+        json: [12, 13].map((no) => ({
+          no,
+          original: no,
+          text: no === 12 ? text : '@灯塔外廊-夜-外@诺拉走进来。@小艇船舱-夜-内@伊莱{出发。}',
+          manual: false,
+          revision: 1,
+        })),
+      }),
     )
     await p.evaluate(() => {
       localStorage.setItem('layout', 'script')
@@ -278,6 +286,15 @@ export async function checkLayout(browser: Browser, url: string) {
     await p.locator('.readControls input').fill('白瓷杯')
     await p.locator('.readControls input').press('Enter')
     await p.locator('[data-row="1"].found').waitFor()
+    await click('下一集')
+    await p.locator('#script-13').waitFor()
+    await click('场次')
+    await p.locator('.sceneItem').last().click()
+    await p.locator('.found[data-scene="1"]').waitFor()
+    await click('对白')
+    await p.locator('.readingIndex .excerpt').last().click()
+    assert.equal(await p.locator('.found').count(), 1)
+    await p.locator('.found[data-scene="1"]').waitFor()
     await p.setViewportSize({ width: 900, height: 600 })
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])

@@ -13,7 +13,7 @@ import {
 } from 'electron'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { activeLibrary } from './locations.ts'
+import { activeLibrary, InitialLocationError } from './locations.ts'
 import { management } from './management.ts'
 import { extname, join, dirname } from 'node:path'
 import { startService } from './service.ts'
@@ -56,12 +56,38 @@ async function boot() {
   const icon = nativeImage.createFromPath(join(renderer, 'icon.png'))
   const device = join(root, 'library')
   mkdirSync(device, { recursive: true })
-  const data = activeLibrary(
-    root,
+  const install =
     app.isPackaged && process.platform === 'win32' && !app.commandLine.hasSwitch('user-data-dir')
       ? dirname(app.getPath('exe'))
-      : undefined,
-  )
+      : undefined
+  let data: string, retry: string | undefined
+  while (true) {
+    try {
+      data = activeLibrary(root, install, retry)
+      break
+    } catch (error) {
+      if (!(error instanceof InitialLocationError)) throw error
+      const result = await dialog.showMessageBox({
+        type: 'warning',
+        message: error.message,
+        buttons: ['重新选择', '退出'],
+        cancelId: 1,
+      })
+      if (result.response === 1) {
+        app.quit()
+        return
+      }
+      const pick = await dialog.showOpenDialog({
+        title: '选择父目录，将新建工作台项目库',
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (pick.canceled) {
+        app.quit()
+        return
+      }
+      retry = pick.filePaths[0]
+    }
+  }
   const service = startService(
     app.isPackaged ? join(process.resourcesPath, 'service') : join(import.meta.dirname, '../service'),
     data,
