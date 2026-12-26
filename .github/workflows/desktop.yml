@@ -81,7 +81,7 @@ jobs:
           node tests/windows-update.mjs
           if ($LASTEXITCODE) { throw "更新验证失败" }
           foreach ($link in $desktop,$menu) {
-            if ($shell.CreateShortcut($link).TargetPath -ne $env:DESKTOP_BINARY) { throw "更新后入口错误 $link" }
+            if ((Get-InstalledLinkTarget $link) -ne $env:DESKTOP_BINARY) { throw "更新后入口错误 $link" }
           }
           Start-Sleep -Seconds 3
           Get-Process ScriptAdapt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DESKTOP_BINARY } | Stop-Process

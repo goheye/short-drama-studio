@@ -33,6 +33,18 @@ public static class Wizard {
     }
 }
 "@
+# Inspect the persisted link through Explorer. WScript.CreateShortcut creates an
+# empty object for missing files and may return an empty target for Unicode paths.
+function Get-InstalledLinkTarget([string]$Path) {
+    $parent = Split-Path -LiteralPath $Path
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) {
+        $names = @(Get-ChildItem -LiteralPath $parent -Filter '*.lnk' -Name)
+        throw "缺少快捷方式 $Path，实际入口 $names"
+    }
+    $entry = (New-Object -ComObject Shell.Application).Namespace($parent).ParseName([IO.Path]::GetFileName($Path))
+    if (!$entry.IsLink) { throw "无效快捷方式 $Path" }
+    return $entry.GetLink.Path
+}
 function Wait-WizardPage($Process, $Text, $Seconds = 60) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
@@ -75,7 +87,7 @@ try {
     [Wizard]::Next($setup.MainWindowHandle)
     if (!$setup.WaitForExit(30000) -or $setup.ExitCode -ne 0) { throw '安装失败' }
     $link = Join-Path ([Environment]::GetFolderPath('Desktop')) '出海改编工作台（桌面版）.lnk'
-    $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+    $target = Get-InstalledLinkTarget $link
     if ($target -ne (Join-Path $folder 'ScriptAdapt.exe')) { throw "桌面入口异常 $target" }
     $again = Start-Process $installer -PassThru
     $page = Wait-WizardPage $again '已安装相同版本'
