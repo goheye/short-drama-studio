@@ -54,7 +54,7 @@ jobs:
           $installer = Resolve-Path dist/ScriptAdapt-Setup.exe
           $folder = Join-Path $env:RUNNER_TEMP "编剧桌面测试"
           $timer = [Diagnostics.Stopwatch]::StartNew()
-          ./tests/windows-wizard.ps1
+          . ./tests/windows-wizard.ps1
           Write-Host "安装毫秒" $timer.ElapsedMilliseconds "文件数" (Get-ChildItem $folder -Recurse -File).Count
           Write-Host "安装包字节" (Get-Item $installer).Length
           $env:DESKTOP_BINARY = Join-Path $folder "ScriptAdapt.exe"
