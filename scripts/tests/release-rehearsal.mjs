@@ -1,33 +1,28 @@
-// Standalone test process. All child commands and network calls are intercepted.
-// Fail on any unexpected command, never use maintainer credentials.
+// Standalone process. GitHub, Git, SWAS and HTTP are all fakes. On Linux exercise
+// the actual flock/compare/rename command in a disposable, unprivileged directory.
 import child from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
-import { generateKeyPairSync, createHash } from 'node:crypto'
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { generateKeyPairSync } from 'node:crypto'
+import fs, { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join, basename } from 'node:path'
 import assert from 'node:assert/strict'
-const base = process.cwd(),
-  temp = mkdtempSync(join(tmpdir(), 'mock-release-'))
+import { describe, digest, signedFeed } from '../desktop-release.mjs'
+import { verifyRelease, validatePackage } from '../../apps/workbench/desktop/manifest.ts'
+
+const base = process.cwd()
+const temp = mkdtempSync(join(tmpdir(), 'mock-release-'))
 const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-const exe = Buffer.from('MZ fake candidate'),
-  sha = '9'.repeat(40)
-const hash = createHash('sha256').update(exe).digest('hex')
+const exe = Buffer.from('MZ fake candidate')
 const name = 'ScriptAdapt-Setup.exe'
-const published = new Map()
+const metadata = 'latest.yml'
+const sha = '9'.repeat(40)
+const platform = 'windows-x64'
 const updates = 'https://updates.example.org/updates/desktop/'
 const cloud = 'https://service.example.org'
-let currentBase = updates
-let currentCloud = cloud,
-  master = sha,
-  assetId = 'asset1',
-  patches = 0,
-  release,
-  uncertain = false
-let manifest,
-  tagged = false,
-  badDigest = false
+const fixture = (v) => signedFeed(describe(platform, v, ['fixture'], exe), privateKey, publicKey).envelope
+const old = fixture('0.1.0')
+const newer = fixture('999999.0.0')
 process.chdir(temp)
 delete process.env.CI
 delete process.env.GITHUB_ACTIONS
@@ -40,7 +35,74 @@ writeFileSync(process.env.RELEASE_KEY, privateKey.export({ type: 'pkcs8', format
 for (const p of ['apps/workbench/package.json', 'package-lock.json', 'CHANGELOG.md'])
   writeFileSync(p, readFileSync(join(base, p)))
 const { version } = JSON.parse(readFileSync('apps/workbench/package.json'))
-const prerelease = version.includes('-')
+
+let state
+let calls = 0
+async function run(args, change = {}) {
+  // Each scenario starts with independent simulated services and records all writes.
+  state = {
+    master: sha,
+    updates,
+    cloud,
+    attempt: 1,
+    draft: 902,
+    id: 'asset1',
+    manifest: old,
+    keyReads: 0,
+    patches: 0,
+    uploads: new Map(),
+    swaps: 0,
+    ...change,
+  }
+  process.argv = ['node', 'release', ...args]
+  await import('../publish-desktop.mjs?case=' + ++calls)
+  return state.report
+}
+
+const read = fs.readFileSync
+fs.readFileSync = (file, ...args) => {
+  if (file === process.env.RELEASE_KEY) state.keyReads++
+  return read(file, ...args)
+}
+const out = console.log
+console.log = (s) => {
+  if (s.startsWith('{')) state.report = JSON.parse(s)
+}
+
+function switchManifest(command) {
+  state.beforeLock?.()
+  const root = '/srv/chuhai-updates/desktop/' + platform
+  const prefix = 'sudo flock -n ' + root + " sh -ec '"
+  assert(command.includes(prefix))
+  const body = command.split(prefix)[1].split("'")[0].replaceAll(root, '.')
+  const encoded = body.match(/echo ([A-Za-z0-9+/=]+) \| base64/)[1]
+  const next = Buffer.from(encoded, 'base64').toString()
+  assert(body.includes(digest(next) + '  ./'))
+  assert(body.endsWith(' ./latest.json'))
+  if (process.platform === 'linux') {
+    const cwd = mkdtempSync(join(temp, 'platform-'))
+    mkdirSync(join(cwd, version))
+    if (state.manifest) writeFileSync(join(cwd, 'latest.json'), state.manifest)
+    for (const [file, bytes] of state.uploads) writeFileSync(join(cwd, version, file), bytes)
+    const lock = ['-n', '.', 'sh', '-ec', body]
+    const result = child.spawnSync('flock', state.busy ? ['.', 'flock', ...lock] : lock, {
+      cwd,
+      env: { PATH: '/usr/bin:/bin' },
+    })
+    const file = join(cwd, 'latest.json')
+    state.manifest = fs.existsSync(file) ? readFileSync(file, 'utf8') : null
+    assert.equal(result.status, 0)
+  } else {
+    // Local substitute for Linux util-linux on developer machines.
+    assert(!state.busy)
+    if (body.includes('find ./') || body.includes('find . ')) assert.equal(state.manifest, null)
+    else assert(body.includes(digest(state.manifest) + '  ./latest.json'))
+    state.manifest = next
+  }
+  assert.equal(state.manifest, next)
+  state.swaps++
+}
+
 child.execFileSync = (cmd, a) => {
   if (cmd === 'git') {
     if (a[0] === 'rev-parse') return sha
@@ -48,149 +110,222 @@ child.execFileSync = (cmd, a) => {
   }
   if (cmd === 'gh') {
     if (a[0] === 'api' && a[1].endsWith('git/ref/heads/master'))
-      return JSON.stringify({ object: { sha: master } })
+      return JSON.stringify({ object: { sha: state.master } })
     if (a[0] === 'api' && a[1].endsWith('runs/13'))
       return JSON.stringify({
         id: 13,
         path: '.github/workflows/desktop.yml',
         head_branch: 'master',
         head_sha: sha,
+        status: 'completed',
         conclusion: 'success',
         event: 'workflow_dispatch',
-        run_attempt: 1,
+        run_attempt: state.attempt,
       })
     if (a[0] === 'release' && a[1] === 'download') {
       assert.equal(a[2], 'candidate-13-1')
-      writeFileSync(join(a.at(-1), name), exe)
+      state.dir = a.at(-1)
+      writeFileSync(join(state.dir, name), exe)
       return ''
     }
-    if (a[0] === 'variable' && a[2] === 'WORKBENCH_UPDATES' && a[4] === 'official') return currentBase
-    if (a[0] === 'variable' && a[2] === 'WORKBENCH_CLOUD' && a[4] === 'official') return currentCloud
-    if (a[0] === 'run' && a[1] === 'view')
-      return (
-        'Windows (windows-x64) 2026Z UPDATE_SHA256 ' +
-        createHash('sha256').update(updates).digest('hex') +
-        '\nWindows (windows-x64) 2026Z CLOUD_SHA256 ' +
-        createHash('sha256').update(cloud).digest('hex') +
-        '\nWindows (windows-x64)\t记录候选原件摘要\t2026Z SHA256 ' +
-        name +
-        ' ' +
-        hash
-      )
+    if (a[0] === 'variable' && a[2] === 'WORKBENCH_UPDATES' && a[4] === 'official') return state.updates
+    if (a[0] === 'variable' && a[2] === 'WORKBENCH_CLOUD' && a[4] === 'official') return state.cloud
+    if (a[0] === 'run' && a[1] === 'view') {
+      assert.deepEqual(a.slice(-3), ['--attempt', '1', '--log'])
+      return [
+        'UPDATE_SHA256 ' + digest(updates),
+        'CLOUD_SHA256 ' + digest(cloud),
+        'SHA256 ' + name + ' ' + digest(exe),
+      ]
+        .map((s) => 'Windows (windows-x64) 2026Z ' + s)
+        .join('\n')
+    }
     const asset = {
-      id: assetId,
+      id: state.id,
       name,
-      digest: 'sha256:' + (badDigest ? 'changed' : hash),
+      size: exe.length,
+      state: 'uploaded',
+      digest: 'sha256:' + (state.badDigest ? 'changed' : digest(exe)),
     }
     if (a[0] === 'release' && a[1] === 'view') {
       assert.equal(a[2], 'candidate-13-1')
       return JSON.stringify({
         isDraft: true,
-        databaseId: 902,
+        databaseId: state.draft,
         targetCommitish: sha,
-        assets: [asset],
+        assets: state.extra ? [asset, asset] : [asset],
       })
     }
     if (a[0] === 'api' && a[2] === 'PATCH') {
+      state.patches++
       assert(a[3].endsWith('/releases/902'))
-      assert(a.includes('prerelease=' + prerelease))
+      assert(a.includes('prerelease=' + version.includes('-')))
       assert(a.includes('draft=false'))
-      tagged = true
-      patches++
-      release = JSON.stringify({
+      state.afterPatch?.()
+      state.release = JSON.stringify({
         id: 902,
         draft: false,
         tag_name: a.find((v) => v.startsWith('tag_name=')).slice(9),
-        prerelease,
+        prerelease: version.includes('-'),
         assets: [{ ...asset, node_id: asset.id }],
       })
-      return release
+      return state.release
     }
-    if (a[0] === 'api' && a[1].endsWith('releases/902') && tagged) {
-      if (uncertain) throw Error('模拟回读超时')
-      return release
+    if (a[0] === 'api' && a[1].endsWith('releases/902') && state.release) {
+      if (state.uncertain) throw Error('模拟回读超时')
+      return state.release
     }
-    if (a[0] === 'api' && a[1].includes('git/ref/tags/') && tagged) return JSON.stringify({ object: { sha } })
+    if (a[0] === 'api' && a[1].includes('git/ref/tags/') && state.release)
+      return JSON.stringify({ object: { sha } })
   }
-  if (cmd === 'workbench' && tagged) {
+  if (cmd === 'workbench' && state.release) {
     if (a[0] === 'upload') {
-      published.set(a[1].split('/').pop(), readFileSync(a[1]))
+      const file = basename(a[1])
+      state.uploads.set(file, state.tamperUpload === file ? Buffer.from('changed') : readFileSync(a[1]))
+      if (file === metadata) state.duringUpload?.()
       return ''
     }
-    const match = a.at(-1).match(/echo ([A-Za-z0-9+/=]+) \| base64/)
-    if (match) manifest = Buffer.from(match[1], 'base64')
+    const command = a.at(-1)
+    if (command.includes('install -m644')) {
+      const file = basename(command.match(/install -m644 (\S+)/)[1])
+      assert(command.includes(digest(state.uploads.get(file)) + '  /tmp/'))
+    }
+    if (command.includes('mv -T')) switchManifest(command)
     return 'DEPLOY_OK'
   }
   throw Error(cmd + ' ' + a[0])
 }
 syncBuiltinESMExports()
 globalThis.fetch = async (url) => {
-  assert(url.startsWith(updates + 'windows-x64/'))
-  const b = url.endsWith('latest.json') ? manifest : published.get(url.split('/').pop())
-  return b ? new Response(b) : new Response(null, { status: 404 })
-}
-let report
-const out = console.log
-console.log = (s) => {
-  if (s.startsWith('{')) report = JSON.parse(s)
-}
-const script = pathToFileURL(join(base, 'scripts/publish-desktop.mjs')).href
-try {
-  process.argv = ['node', 'release', '--plan', 'windows-x64', version, sha]
-  process.env.CI = 'true'
-  await assert.rejects(import(script + '?ci'), /维护机/)
-  delete process.env.CI
-  for (const [platform, v, commit] of [
-    ['mac-arm64', version, sha],
-    ['windows-x64', '9.9.9', sha],
-    ['windows-x64', version, '8'.repeat(40)],
-  ]) {
-    process.argv = ['node', 'release', '--plan', platform, v, commit]
-    await assert.rejects(import(script + '?' + process.argv.join('-')), /用法|批准范围/)
+  assert(url.startsWith(updates + platform + '/'))
+  const file = basename(url)
+  if (file === 'latest.json') {
+    if (!state.patches) state.duringCheck?.()
+    if (state.swaps && state.badReadback) return new Response(old)
+    return state.manifest ? new Response(state.manifest) : new Response(null, { status: 404 })
   }
-  process.argv = ['node', 'release', '--plan', 'windows-x64', version, sha]
-  await import(script + '?planning')
-  const { plan } = report
-  assert.match(plan, /^[a-f0-9]{64}$/)
-  assert(!tagged && !manifest)
-  process.argv = ['node', 'release', '13', 'windows-x64']
-  badDigest = true
-  await assert.rejects(import(script + '?badDigest'), /草稿摘要不符/)
-  badDigest = false
-  await import(script + '?dry')
-  assert(!tagged && !manifest)
-  const { fingerprint } = report
-  process.argv.push('--publish', fingerprint)
-  await assert.rejects(import(script + '?missingPlan'), /用法/)
-  process.argv.push('wrong-plan')
-  await assert.rejects(import(script + '?wrongPlan'), /发布计划/)
-  process.argv[6] = plan
-  assetId = 'replacement'
-  await assert.rejects(import(script + '?changed'), /候选已变化/)
-  assetId = 'asset1'
-  master = '8'.repeat(40)
-  await assert.rejects(import(script + '?changedMaster'), /master/)
-  master = sha
+  return new Response(state.tamperPublic === file ? 'changed' : state.uploads.get(file))
+}
+
+const planning = ['--plan', platform, version, sha]
+const dry = ['13', platform]
+try {
+  process.env.CI = 'true'
+  await assert.rejects(run(planning), /维护机/)
+  delete process.env.CI
+  for (const args of [
+    ['mac-arm64', version, sha],
+    [platform, '9.9.9', sha],
+    [platform, version, '8'.repeat(40)],
+  ])
+    await assert.rejects(run(['--plan', ...args]), /用法|批准范围/)
+  await assert.rejects(run(planning, { manifest: null }), /渠道状态/)
+  await assert.rejects(run([...planning, '--first']), /渠道状态/)
+  const first = await run([...planning, '--first'], { manifest: null })
+  const { plan, previous } = await run(planning)
+  assert.equal(previous, digest(old))
+  assert.notEqual(first.plan, plan)
+  assert(!state.keyReads && !state.patches)
+  await assert.rejects(run(dry, { badDigest: true }), /草稿摘要/)
+  const { fingerprint } = await run(dry)
+  assert(!state.keyReads && !state.patches && !state.uploads.size)
+  const publish = [...dry, '--publish', fingerprint, plan]
+  const initial = [...dry, '--publish', fingerprint, first.plan, '--first']
+  await assert.rejects(run(publish.slice(0, -1)), /用法/)
+  await assert.rejects(run([...publish.slice(0, -1), 'wrong-plan']), /发布计划/)
+  await assert.rejects(run(publish, { id: 'replacement' }), /候选已变化/)
+  await assert.rejects(run(publish, { manifest: null }), /渠道状态/)
+  await assert.rejects(run(publish, { manifest: newer }), /版本必须递增/)
+  await assert.rejects(run(publish, { manifest: old + '\n' }), /计划或环境/)
   process.env.RELEASE_REGION = 'cn-test'
-  await assert.rejects(import(script + '?changedTarget'), /计划或环境已变化/)
+  await assert.rejects(run(publish), /计划或环境/)
   process.env.RELEASE_REGION = 'cn-shanghai'
-  currentCloud = 'https://other.example.org'
-  await assert.rejects(import(script + '?changedCloud'), /官方环境不符/)
-  currentCloud = cloud
-  currentBase = 'https://changed.example.org/updates/desktop/'
-  await assert.rejects(import(script + '?changedBase'), /官方环境不符/)
-  assert(!tagged && !manifest && !patches && !published.size)
-  currentBase = updates
-  uncertain = true
-  await assert.rejects(import(script + '?uncertain'), /模拟回读超时/)
-  assert(tagged && patches === 1 && !published.size && !manifest)
-  // Independent clean simulation, not a retry of a partial release.
-  tagged = uncertain = false
-  patches = 0
-  await import(script + '?simulated')
-  assert(tagged && patches === 1 && manifest && published.size === 2)
-  assert.deepEqual(published.get(name), exe)
-  out('离线模拟通过：计划和报告只读，范围、环境、原件变动或结果不明时停止，成功时复核同一原件')
+  for (const phase of [0, 1]) {
+    for (const change of [
+      { master: '8'.repeat(40) },
+      { cloud: 'https://changed.example.org' },
+      { updates: 'https://changed.example.org/updates/desktop/' },
+      { attempt: 2 },
+      { draft: 903 },
+      { extra: true },
+      { id: 'replacement' },
+      { badDigest: true },
+    ]) {
+      await assert.rejects(
+        run(publish, {
+          duringCheck() {
+            if (state.keyReads === phase) Object.assign(state, change)
+          },
+        }),
+        /master|环境|尝试|草稿|附件/,
+      )
+      assert.equal(state.keyReads, phase)
+      assert.equal(state.patches, 0)
+    }
+  }
+  for (const file of [name, metadata]) {
+    const replace = () => writeFileSync(join(state.dir, file), 'changed')
+    await assert.rejects(
+      run(publish, {
+        duringCheck() {
+          if (state.keyReads) replace()
+        },
+      }),
+      /本地文件/,
+    )
+    assert.equal(state.patches, 0)
+    for (const change of [{ afterPatch: replace }, { tamperUpload: file }, { tamperPublic: file }]) {
+      await assert.rejects(run(publish, change), /GitHub 已公开.*禁止重发/)
+      assert.equal(state.patches, 1)
+      assert.equal(state.manifest, old)
+      assert.equal(state.swaps, 0)
+    }
+  }
+  await assert.rejects(run(publish, { uncertain: true }), /GitHub 已公开.*回读超时/)
+  assert(state.patches === 1 && !state.uploads.size)
+  await assert.rejects(
+    run(publish, {
+      afterPatch() {
+        throw Error('模拟提交超时')
+      },
+    }),
+    /公开结果不明.*禁止重发/,
+  )
+  assert(state.patches === 1 && !state.uploads.size)
+  await assert.rejects(run(publish, { busy: true }), /GitHub 已公开.*锁/)
+  assert.equal(state.manifest, old)
+  for (const [args, manifest] of [
+    [publish, old],
+    [initial, null],
+  ]) {
+    for (const event of ['duringUpload', 'beforeLock']) {
+      await assert.rejects(
+        run(args, {
+          manifest,
+          [event]() {
+            state.manifest = newer
+          },
+        }),
+        /GitHub 已公开.*(先前清单|渠道状态)/,
+      )
+      assert.equal(state.manifest, newer)
+      assert.equal(state.patches, 1)
+    }
+    await run(args, {
+      manifest,
+      afterPatch() {
+        writeFileSync(join(state.dir, 'latest.json'), 'fake')
+      },
+    })
+    assert(state.patches === 1 && state.swaps === 1 && state.uploads.size === 2)
+    assert.deepEqual(state.uploads.get(name), exe)
+    const item = verifyRelease(state.manifest, publicKey)
+    assert.equal(item.sha256, digest(exe))
+    validatePackage(item, JSON.parse(state.uploads.get(metadata)))
+  }
+  await assert.rejects(run(publish, { badReadback: true }), /已切换.*复核失败/)
+  assert(state.patches === 1 && state.swaps === 1)
+  out('离线演练通过，共 ' + calls + ' 个场景，含两次复验、原件、首次发布、渠道并发与部分发布')
 } finally {
   process.chdir(base)
   rmSync(temp, { force: true, recursive: true })

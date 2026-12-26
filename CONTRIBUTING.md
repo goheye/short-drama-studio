@@ -27,7 +27,7 @@ make build
 3. 独立 Agent 或负责人按[审查与复核](docs/engineering/研发环境与自动化.md#独立审查与复核)核对真实差异与最新 SHA。阻断项解决前不合并。CI 缺失、失败、审查提交已过期或合并基线有相关改动时，重新验证。维护者负责最终把关。
 4. 从可信工作区执行 `node scripts/pr-check.mjs 123 已审完整SHA`。汇报 PR 链接、基线与头 SHA、变更、风险、验收结果与未验项，等负责人明确批准该 PR。保留批准对应的记录。
 5. 每次换头都要独立复审最新 SHA。仅同步 master 时，按[同步核对](docs/engineering/研发环境与自动化.md#合入前检查)运行 `node scripts/pr-check.mjs 123 最新已审SHA --sync 原基线SHA 原批准头SHA`。证明补丁未变、无额外改动且复审与当前基线 CI 通过才沿用原批准。实质变化或无法证明时重新确认。
-6. 合入前再运行适用的核对命令，并核对 `gh pr view 123 --json headRefOid,baseRefName,baseRefOid,reviewDecision` 和 `gh pr checks 123`。基线或头变化先停下复核。指定最新已审 SHA 执行 `gh pr merge 123 --squash --match-head-commit 已审SHA`。禁止自动合入。合入不触发发布。
+6. 合入前再运行适用的核对命令。以 PR #123 为例，执行 `gh pr checks 123 -R goheye/short-drama-studio` 和 `gh pr view 123 -R goheye/short-drama-studio --json headRefOid,baseRefName,baseRefOid,reviewDecision`。确认目标为 master，baseRefOid 与最新复审、CI 核对的完整基线 SHA 及 `gh api repos/goheye/short-drama-studio/git/ref/heads/master --jq .object.sha` 一致，headRefOid 等于最新已审完整 SHA。变化或不明即停。获准后执行 `gh pr merge 123 -R goheye/short-drama-studio --squash --match-head-commit 最新已审完整SHA`。该参数仅锁定头提交。禁止自动合入。合入不触发发布。
 7. 合入执行者负责下列收尾。发布类任务合入后转为待发布。按[两次确认的决定](docs/adr/0032-合入与发布确认.md)，负责人另行批准发布版本、平台与范围后由维护端执行。记录渠道、版本、构建与验证结果后再关闭。
 
 ## 维护工程经验

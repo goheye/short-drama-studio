@@ -22,6 +22,7 @@ export function candidate(info, run, sha) {
     info.run_attempt < 1 ||
     info.path !== '.github/workflows/desktop.yml' ||
     info.event !== 'workflow_dispatch' ||
+    info.status !== 'completed' ||
     info.conclusion !== 'success' ||
     info.head_branch !== 'master' ||
     info.head_sha !== sha ||

@@ -20,6 +20,7 @@ const run = {
   head_sha: sha,
   head_branch: 'master',
   event: 'workflow_dispatch',
+  status: 'completed',
   conclusion: 'success',
 }
 const bytes = Buffer.from('MZ fixture')
@@ -39,6 +40,7 @@ test('禁止把 PR、错误分支、错误提交和失败记录当作候选', ()
     { head_branch: 'other' },
     { head_sha: 'b'.repeat(40) },
     { event: 'pull_request' },
+    { status: 'in_progress' },
     { conclusion: 'cancelled' },
     { path: 'other' },
   ])
