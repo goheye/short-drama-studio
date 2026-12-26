@@ -99,3 +99,17 @@ test('首装位置被占用时保留原文件并允许重新选址', () => {
   assert.equal(activeLibrary(local, install, backup), join(backup, '工作台项目库'))
   assert.equal(readFileSync(join(path, 'keep'), 'utf8'), '原资料')
 })
+
+test('备份读取后库标识改变时停止写出', async () => {
+  const { local, dest, backup } = setup()
+  const path = bindLibrary(local, dest)
+  const data = word(1)
+  new Projects(path).create('合成', { data, episodes: readWord(data) })
+  const pending = maintain(path, local, 'backup', backup)
+  writeFileSync(join(path, '.workbench-library'), '已换盘')
+  await assert.rejects(pending, /不可用/)
+  assert.equal(
+    readdirSync(backup, { recursive: true }).filter((file) => String(file).endsWith('.zip')).length,
+    0,
+  )
+})

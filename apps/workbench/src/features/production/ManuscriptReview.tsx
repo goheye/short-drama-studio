@@ -73,7 +73,7 @@ export function ManuscriptReview({
     [edits, record] = useState<Edit[]>([])
   const [draft, edit] = useState<{ row: number; text: string; base: Manuscript; note: boolean }>()
   const [origin, remember] = useState<{ no: number; top: number }>()
-  const next = useRef<{ row?: number; top?: number }>({})
+  const next = useRef<{ row?: number; scene?: number; top?: number }>({})
   const input = useRef<HTMLInputElement>(null)
   const info = useRef<HTMLDivElement>(null)
   const parts = useMemo(
@@ -98,17 +98,19 @@ export function ManuscriptReview({
   const mentions = parts.filter((p) => p.tokens.some((t) => t.id === id))
   const matches = parts.filter((p) => p.text.toLowerCase().includes(query.trim().toLowerCase()))
   const citations = useMemo(() => {
-    const found = new Map<string, { no: number; row: number; text: string }[]>()
+    const found = new Map<string, { no: number; row: number; scene: number; text: string }[]>()
     for (const script of scripts) {
       const seen = new Set<string>()
-      parseBody(script.text, plan.items).forEach((tokens, row) => {
-        for (const t of tokens) {
-          if (!t.id || seen.has(t.id)) continue
-          seen.add(t.id)
-          if (!found.has(t.id)) found.set(t.id, [])
-          found.get(t.id)!.push({ no: script.no, row, text: plain(tokens) })
-        }
-      })
+      sceneBlocks(parseBody(script.text, plan.items)).forEach((block, scene) =>
+        block.forEach(({ tokens, row }) => {
+          for (const t of tokens) {
+            if (!t.id || seen.has(t.id)) continue
+            seen.add(t.id)
+            if (!found.has(t.id)) found.set(t.id, [])
+            found.get(t.id)!.push({ no: script.no, row, scene, text: plain(tokens) })
+          }
+        }),
+      )
     }
     return found
   }, [scripts, plan.items])
@@ -126,7 +128,7 @@ export function ManuscriptReview({
   function jump(row: number, no = s.no, scene?: number) {
     remember({ no: s.no, top: container.current!.scrollTop })
     if (no !== s.no) {
-      next.current = { row }
+      next.current = { row, scene }
       openEpisode(no)
     } else locate(row, scene)
     if (innerWidth < 1000) {
@@ -168,7 +170,7 @@ export function ManuscriptReview({
     filter('')
     focus(undefined)
     container.current!.scrollTop = dest.top ?? 0
-    if (dest.row !== undefined) locate(dest.row)
+    if (dest.row !== undefined) locate(dest.row, dest.scene)
     scroll()
   }, [s.no])
   useEffect(() => {
@@ -489,7 +491,11 @@ export function ManuscriptReview({
                   {current.filter((p) => mentions.some((m) => m.row === p.row)).map(card)}
                   <h4>各集首次提及 · 已保存正文</h4>
                   {refs.map((r) => (
-                    <button key={r.no} className="excerpt timeline" onClick={() => jump(r.row, r.no)}>
+                    <button
+                      key={r.no}
+                      className="excerpt timeline"
+                      onClick={() => jump(r.row, r.no, r.scene)}
+                    >
                       <small>
                         第 {r.no} 集{r.no === s.no ? ' · 本集' : '　查看原句'}
                       </small>

@@ -275,6 +275,8 @@ export async function checkLayout(browser: Browser, url: string) {
     await capture(p, 'review-1440')
     await p.locator('.timeline').last().click()
     await p.locator('#script-13').waitFor()
+    await p.locator('#script-13 .found[data-scene="1"]').waitFor()
+    assert.equal(await p.locator('.found').count(), 1)
     await click('回到原处')
     await p.locator('#script-12').waitFor()
     await p.setViewportSize({ width: 1250, height: 820 })

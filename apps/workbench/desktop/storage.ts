@@ -52,6 +52,10 @@ function inventory(root: string, backup: boolean) {
   return { projects, dirs, files, bytes, temp }
 }
 export async function maintain(root: string, local: string, action: string, path: string) {
+  function verifySource() {
+    if (activeLibrary(local) !== root) throw Error('源项目库已更换')
+  }
+  verifySource()
   if (action === 'restore') {
     const match = /^(review-[a-f0-9-]+)\.([a-f0-9]{64})\.zip$/.exec(basename(path))
     if (!match || !projectPattern.test(match[1]) || lstatSync(path).size > 200 * 1024 * 1024)
@@ -74,6 +78,7 @@ export async function maintain(root: string, local: string, action: string, path
         db.close()
       }
       unlinkSync(join(source, 'sync.json'))
+      verifySource()
       renameSync(source, join(root, copy))
       new Projects(root).get(copy)
       return { message: '已恢复为独立项目，原项目未改变。' }
@@ -89,12 +94,15 @@ export async function maintain(root: string, local: string, action: string, path
     if (!projects.length) return { error: '项目库为空。' }
     const folder = mkdtempSync(join(path, '工作台备份-'))
     for (const id of projects) {
+      verifySource()
       const snap = await projectSnapshot(join(root, id), id, runtime.version, 0)
+      verifySource()
       verifyZip(snap.data, id, unzipSync, 0)
       const file = join(folder, id + '.' + snap.sha256 + '.zip')
       writeFileSync(file, snap.data, { flag: 'wx', flush: true })
       if ((await hash(file)) !== snap.sha256) throw Error('备份校验失败')
     }
+    verifySource()
     return { message: '已备份 ' + projects.length + ' 个项目至 ' + folder }
   }
   if (action !== 'move') throw Error('未知操作')
@@ -103,6 +111,7 @@ export async function maintain(root: string, local: string, action: string, path
   const folder = mkdtempSync(join(path, '工作台项目库-'))
   for (const dir of dirs) mkdirSync(join(folder, dir))
   for (const name of files) {
+    verifySource()
     const src = join(root, name),
       dest = join(folder, name)
     await copyFile(src, dest)
@@ -113,7 +122,7 @@ export async function maintain(root: string, local: string, action: string, path
     db.get(id)
     db.episodes(id)
   }
-  if (activeLibrary(local) !== root) throw Error('源项目库已更换')
+  verifySource()
   bindLibrary(local, folder)
   return { restart: true }
 }
