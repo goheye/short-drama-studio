@@ -1,0 +1,44 @@
+name: 持续集成检查
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 构建并运行工作台测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 获取源码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 准备 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.9.0
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/cloud/package-lock.json
+
+      - name: 安装工作台与云端依赖
+        run: make install
+
+      - name: 检查需求验收依据与文档链接
+        run: make audit
+
+      - name: 构建、离线测试与浏览器走读
+        run: make check

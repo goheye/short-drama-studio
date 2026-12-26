@@ -1,0 +1,29 @@
+{
+ auto_https off
+ admin 127.0.0.1:2021
+}
+:443 {
+ tls /var/lib/chuhai-edge/fullchain.pem /var/lib/chuhai-edge/privkey.pem
+ handle_path /updates/* {
+  root * /srv/chuhai-updates
+  header Cache-Control "no-store"
+  file_server
+ }
+ handle /api/feedback/intake {
+  request_body {
+   max_size 4500000
+  }
+  reverse_proxy 127.0.0.1:4183 {
+   header_up X-Feedback-Source {http.request.remote.host}
+  }
+ }
+ handle /api/feedback {
+  request_body {
+   max_size 40KB
+  }
+  reverse_proxy 127.0.0.1:4183
+ }
+ handle {
+  reverse_proxy 127.0.0.1:4182
+ }
+}

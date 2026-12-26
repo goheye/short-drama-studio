@@ -1,0 +1,16 @@
+[Unit]
+Description=Chuhai diagnostic feedback
+After=network.target chuhai-sync.service
+[Service]
+DynamicUser=yes
+StateDirectory=chuhai-feedback
+StateDirectoryMode=0700
+ExecStart=/opt/node/bin/node /opt/chuhai-feedback/apps/cloud/app/feedback.ts
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target

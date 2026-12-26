@@ -1,0 +1,66 @@
+# Only inspect and stop this ephemeral runner's dedicated installation.
+$ErrorActionPreference = 'Stop'
+$folder = Join-Path $env:RUNNER_TEMP '编剧桌面测试'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:DESKTOP_BINARY -ne (Join-Path $folder 'ScriptAdapt.exe')) {
+    throw '仅可在隔离的 Windows Runner 中执行'
+}
+
+# Do not launch the app here. The installer must do that by itself.
+$deadline = (Get-Date).AddSeconds(45)
+do {
+    Start-Sleep -Milliseconds 500
+    $window = @(Get-Process ScriptAdapt -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $env:DESKTOP_BINARY -and $_.MainWindowHandle -ne 0 })
+} until ($window.Count -gt 0 -or (Get-Date) -gt $deadline)
+if ($window.Count -ne 1) { throw "安装后可见工作台窗口数 $($window.Count)，预期 1" }
+
+$workerPath = Join-Path $folder 'resources\service\node.exe'
+$workers = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+    Where-Object { $_.ExecutablePath -eq $workerPath -and $_.ParentProcessId -eq $window[0].Id })
+if ($workers.Count -ne 1) { throw '未找到唯一的工作台后台进程' }
+$worker = $workers[0].ProcessId
+# CREATE_NO_WINDOW can still allocate a conhost. Inspect the attached window
+# from a separate process so the CI shell keeps its own console and streams.
+$probe = @'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class Probe {
+    [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+    [DllImport("kernel32.dll", SetLastError=true)] public static extern bool AttachConsole(uint pid);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+}
+"@
+[void][Probe]::FreeConsole()
+if (![Probe]::AttachConsole(TARGET_ID)) {
+    if ([Runtime.InteropServices.Marshal]::GetLastWin32Error() -eq 6) { exit 0 }
+    exit 2
+}
+$visible = [Probe]::IsWindowVisible([Probe]::GetConsoleWindow())
+[void][Probe]::FreeConsole()
+if ($visible) { exit 1 }
+exit 0
+'@
+function Test-VisibleConsole([int]$TargetId) {
+    $code = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe.Replace('TARGET_ID', "$TargetId")))
+    $test = Start-Process pwsh -ArgumentList "-NoProfile -NonInteractive -EncodedCommand $code" -WindowStyle Hidden -PassThru
+    if (!$test.WaitForExit(30000) -or $test.ExitCode -notin 0,1) { throw '无法读取控制台状态' }
+    return $test.ExitCode -eq 1
+}
+$control = Start-Process $workerPath -ArgumentList '-e "setInterval(()=>{},1000)"' -WindowStyle Normal -PassThru
+try {
+    if (!(Test-VisibleConsole $control.Id)) { throw '对照组的可见控制台未被识别' }
+} finally {
+    if (!$control.HasExited) { $control.Kill() }
+}
+if (Test-VisibleConsole $worker) { throw '后台服务弹出了控制台窗口' }
+if (Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -and $_.StartTime -ge $window[0].StartTime }) {
+    throw '工作台启动后出现 Windows Terminal 窗口'
+}
+Write-Host '普通安装后工作台已打开，正常控制台可识别，后台服务无可见终端'
+# Close the smoke-test process tree before Playwright opens its own isolated profile.
+taskkill.exe /PID $window[0].Id /T /F
+if ($LASTEXITCODE -ne 0) { throw '清理自动启动的测试实例失败' }
+Wait-Process -Id $worker -Timeout 15 -ErrorAction SilentlyContinue
+if (Get-Process -Id $worker -ErrorAction SilentlyContinue) { throw '后台进程仍在运行' }

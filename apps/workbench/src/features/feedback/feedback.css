@@ -1,0 +1,149 @@
+dialog.feedbackDrawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(450px, 100vw);
+  max-width: 100vw;
+  border-radius: 14px 0 0 14px;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--pane);
+}
+.feedbackDrawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.feedbackHeading,
+.feedbackComposer,
+.feedbackPreview,
+.feedbackLog {
+  padding: 18px 22px;
+}
+.feedbackHeading,
+.feedbackComposer {
+  background: var(--paper);
+}
+.feedbackHeading {
+  border-bottom: 1px solid var(--divider);
+}
+.feedbackHeading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 18px;
+}
+.feedbackHeading h2 svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.feedbackDrawer small {
+  display: block;
+  line-height: 1.7;
+}
+.feedbackLog,
+.feedbackPreview {
+  flex: 1 0 120px;
+  overflow: auto;
+}
+.feedbackIntro {
+  margin: 15px 0;
+  color: var(--muted);
+}
+.feedbackIntro h3 {
+  color: var(--ink);
+  font: 600 21px/1.5 var(--book);
+}
+.feedbackDrawer p {
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+.feedbackMine {
+  width: fit-content;
+  max-width: 90%;
+  margin-left: auto !important;
+  background: var(--selected);
+  padding: 8px 14px;
+  border-radius: 14px 14px 2px;
+}
+.feedbackReply {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+}
+.feedbackComposer {
+  border-top: 1px solid var(--divider);
+}
+.feedbackDrawer input.feedbackFile {
+  display: none;
+}
+.feedbackDrawer textarea {
+  min-height: 96px;
+  max-height: 33dvh;
+  resize: vertical;
+  background: var(--paper);
+  line-height: 1.6;
+  margin: 0;
+}
+.feedbackPreview textarea {
+  margin-top: 6px;
+  min-height: 150px;
+}
+.feedbackDrawer .feedbackCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.feedbackDrawer .feedbackCheck input {
+  width: auto;
+  margin: 0;
+}
+.feedbackDrawer .alert {
+  font-size: 13px;
+  padding: 10px;
+  margin: 10px 0;
+}
+.feedbackActions,
+.feedbackImage {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.feedbackComposer .feedbackActions {
+  margin-top: 14px;
+}
+.feedbackImage {
+  margin-top: 10px;
+}
+.feedbackImage img {
+  max-width: 65%;
+  max-height: 100px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+}
+.feedbackReceipt {
+  margin: auto;
+  text-align: center;
+  padding: 24px;
+}
+.feedbackReceipt > svg {
+  color: var(--success);
+  width: 34px;
+  height: 34px;
+  margin-bottom: 10px;
+}
+@media (max-width: 480px) {
+  dialog.feedbackDrawer {
+    border-radius: 0;
+  }
+  .feedbackHeading,
+  .feedbackComposer,
+  .feedbackPreview,
+  .feedbackLog {
+    padding: 12px 16px;
+  }
+}

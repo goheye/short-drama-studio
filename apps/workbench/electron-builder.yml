@@ -1,0 +1,36 @@
+appId: cn.scriptadapt.desktop
+productName: 出海改编工作台
+directories:
+  output: dist
+asar: true
+npmRebuild: false
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+extraResources:
+  - from: out/service
+    to: service
+publish:
+  provider: generic
+  url: https://47.103.176.53/updates/desktop/
+win:
+  target: nsis
+  icon: public/favicon.ico
+  executableName: ScriptAdapt
+nsis:
+  artifactName: ScriptAdapt-Setup.exe
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+mac:
+  target: [dmg, zip]
+  icon: public/icon-mac.png
+  category: public.app-category.productivity
+  artifactName: desktop.${ext}
+  binaries:
+    - Contents/Resources/service/node
+linux:
+  executableName: script-adapt
+  icon: public/icon.png

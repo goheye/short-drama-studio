@@ -1,0 +1,23 @@
+# 本机原稿及项目数据
+archives/
+runs/
+
+# 依赖和编辑器文件
+node_modules/
+.DS_Store
+*.bak-*
+
+# 本地分发构建包
+dist/windows/
+
+cloud-data/
+dist/installer/
+
+# Local configuration and private signing material
+.env
+.env.*
+!.env.example
+deploy.env
+*.pem
+*.p12
+*.pfx

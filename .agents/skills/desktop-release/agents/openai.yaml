@@ -1,0 +1,4 @@
+interface:
+  display_name: "桌面版本发布"
+  short_description: "规划桌面版本，验收同一份候选包并在批准后发布和验证更新渠道"
+  default_prompt: "使用 $desktop-release 核对桌面发布范围、候选版本和验证结果。"

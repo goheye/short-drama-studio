@@ -1,0 +1,20 @@
+[Unit]
+Description=Chuhai project synchronization
+After=network.target
+[Service]
+User=chuhai-sync
+WorkingDirectory=/opt/chuhai-sync/apps/cloud
+StateDirectory=chuhai-sync
+StateDirectoryMode=0700
+Environment=CLOUD_DATA=/var/lib/chuhai-sync
+Environment=PORT=4182
+Environment=HOST=127.0.0.1
+ExecStart=/opt/node/bin/node app/server.ts
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target

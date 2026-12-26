@@ -1,0 +1,135 @@
+name: 桌面候选验收
+on:
+  pull_request:
+    paths:
+      - 'apps/workbench/desktop/**'
+      - 'apps/workbench/electron*'
+      - 'apps/workbench/package.json'
+      - 'apps/workbench/public/**'
+      - 'apps/workbench/server/release.pub'
+      - 'apps/workbench/shared/contracts/desktop.ts'
+      - 'apps/workbench/shared/contracts/updates.ts'
+      - 'packages/feedback-contracts/version.ts'
+      - 'apps/workbench/tests/desktop*.ts'
+      - 'apps/workbench/tests/windows-update.mjs'
+      - 'apps/workbench/tests/windows-start.ps1'
+      - 'scripts/*desktop*.mjs'
+      - 'scripts/publish-workbench.mjs'
+      - 'package*.json'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: &manualCandidate github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'goheye/short-drama-studio'
+    uses: ./.github/workflows/ci.yml
+  desktop:
+    name: Windows PR 验包
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps: &desktopSteps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run pack -w apps/workbench -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Windows 安装与启动
+        shell: pwsh
+        working-directory: apps/workbench
+        run: |
+          $installer = Resolve-Path dist/ScriptAdapt-Setup.exe
+          $folder = Join-Path $env:RUNNER_TEMP "编剧桌面测试"
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          # Exercise the interactive installer. -Wait would also wait for the launched desktop.
+          $p = Start-Process $installer -ArgumentList "/D=$folder" -PassThru
+          if (!$p.WaitForExit(180000)) { throw "安装超时" }
+          if ($p.ExitCode -ne 0) { throw "安装失败" }
+          Write-Host "安装毫秒" $timer.ElapsedMilliseconds "文件数" (Get-ChildItem $folder -Recurse -File).Count
+          Write-Host "安装包字节" (Get-Item $installer).Length
+          $env:DESKTOP_BINARY = Join-Path $folder "ScriptAdapt.exe"
+          ./tests/windows-start.ps1
+          npm run test:desktop
+          if ($LASTEXITCODE) { throw "启动验收失败" }
+          node tests/windows-update.mjs
+          if ($LASTEXITCODE) { throw "更新验证失败" }
+          Start-Sleep -Seconds 3
+          Get-Process ScriptAdapt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:DESKTOP_BINARY } | Stop-Process
+          Start-Sleep -Seconds 2
+          $uninstaller = Get-ChildItem $folder -Filter "Uninstall*.exe" | Select-Object -First 1
+          $p = Start-Process $uninstaller.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "卸载失败" }
+      - name: 记录候选原件摘要
+        shell: bash
+        run: |
+          cd apps/workbench/dist
+          node -e "console.log('SHA256',process.argv[1],require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" ScriptAdapt-Setup.exe
+      - name: Windows 候选存入发布草稿
+        if: *manualCandidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            apps/workbench/dist/ScriptAdapt-Setup.exe --draft --target "$GITHUB_SHA" \
+            --title "Windows 候选 $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --notes "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+  mac:
+    name: macOS (Apple Silicon)
+    needs: verify
+    if: >-
+      !cancelled() && !github.event.repository.private &&
+      (github.event_name == 'pull_request' || needs.verify.result == 'success')
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          architecture: arm64
+          cache: npm
+      - name: 核对 Runner 和随包 Node 架构
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(node -p process.arch)" = arm64
+      - run: npm ci
+      - run: npm run build
+      - run: npm run pack -w apps/workbench -- --mac --arm64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: macOS 挂载与启动
+        working-directory: apps/workbench
+        run: |
+          mount="$RUNNER_TEMP/mounted"
+          hdiutil attach dist/desktop.dmg -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$RUNNER_TEMP/工作台.app"
+          ditto "$mount/出海改编工作台.app" "$app"
+          binary="$app/Contents/MacOS/出海改编工作台"
+          test "$(lipo -archs "$binary")" = arm64
+          test "$(lipo -archs "$app/Contents/Resources/service/node")" = arm64
+          DESKTOP_BINARY="$binary" npm run test:desktop
+          shasum -a 256 dist/desktop.dmg dist/desktop.zip
+  candidate:
+    name: Windows (windows-x64)
+    needs: verify
+    if: *manualCandidate
+    permissions:
+      contents: write
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps: *desktopSteps

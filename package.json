@@ -1,0 +1,17 @@
+{
+  "name": "short-drama-studio",
+  "private": true,
+  "workspaces": [
+    "apps/workbench"
+  ],
+  "scripts": {
+    "build": "npm run build -w apps/workbench"
+  },
+  "type": "module",
+  "overrides": {
+    "exceljs": {
+      "unzipper": "0.12.5",
+      "uuid": "11.1.1"
+    }
+  }
+}

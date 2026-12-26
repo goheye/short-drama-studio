@@ -1,0 +1,77 @@
+# 桌面工作台发行
+
+[版本决策](../docs/adr/0029-桌面版本与发布.md) · [客户端需求](../docs/requirements/REQUIREMENTS.md) · [发布技能](../.agents/skills/desktop-release/SKILL.md) · [Actions](../.github/workflows/desktop.yml)
+
+## 一次发布要留下什么
+
+| 在哪里找 | 记录什么 |
+|---|---|
+| Milestone、Issue 与 Project | 版本范围、负责人、依赖、当前状态、复测条件。已合入但未交付的事项留在待发布 |
+| PR、ADR 与 CHANGELOG | 代码变动、取舍和用户能看到的变化 |
+| 候选报告 | 版号、SHA、平台、Run ID、尝试次数、草稿及附件 ID、字节数、SHA-256、报告指纹与审批结论 |
+| Git Tag、GitHub Release | 固定提交、用户说明及与候选相同的安装包。预发布带 Prerelease 标识 |
+| 国内渠道与任务验收 | HTTPS 下载复核、签名、客户端检测结果、安装后版本与数据保留情况 |
+
+## 开发和计划
+
+仓库根目录执行 `make install`、`make audit`、`make check`。通过 `make start` 打开独立窗口。Node 24.9 以上，构建机必须使用目标架构的 Node。应用会随包提供该运行时。用户只需自行安装 Agent。开发验包用 `make package-desktop`。应用数据和程序分开存放。
+
+[常规 CI](../.github/workflows/ci.yml)覆盖 PR 和主分支。业务改动默认不制作安装包。修改宿主、电子签名公钥、安装与更新、桌面依赖或验包脚本时才额外跑桌面检查。同一 PR 连续推送时，常规 CI 和桌面验包分别取消过期运行。主线检查和手动候选不参与取消。路径随工程布局一起维护。PR 不保存分发工件、不创建 Release、不推送更新。单独推 Tag 也不会发版。
+
+选定 Milestone 后，核对上个实际 Tag 到主线的差异，确认范围和遗漏。开普通短期分支修改 `apps/workbench/package.json` 的 version，运行 `npm install --package-lock-only --ignore-scripts` 同步根锁文件。在 [CHANGELOG](../CHANGELOG.md) 中用唯一的二级标题记录版本，如 `## 1.0.0-beta.1 · 桌面内测候选`，标题下用 1–20 条短横线列表写用户说明，每条不超过 300 字。后续版本新增标题。标记候选不代表已经上线，已发布状态查 Release 和渠道。
+
+## 维护机配置
+
+发布与反馈整理共用 [SWAS 配置示例](../deploy/cloud/deploy.env.example)。维护机将其复制到 `~/.config/chuhai-release/deploy.env`，填入目标实例和地域，权限设为 600。也可直接提供 RELEASE_INSTANCE 与 RELEASE_REGION。仓库内不存生产实例编号和私钥。只读候选核对、CI 与离线演练无需生产配置。
+
+## 只在本机演练
+
+运行 `node scripts/tests/release-rehearsal.mjs`。独立进程使用临时密钥和合成安装包，拦截 Git、GitHub、上传和网络调用。检查只读报告无写入、指纹变化拒绝发布、模拟草稿、Tag、渠道和摘要回读。此测试已纳入 `make audit`，无法证明远端权限或线上可用性。
+
+## 首次预发布前的云端核对
+
+旧反馈服务只接受三段数字版本。首发前按[云端说明](../apps/cloud/README.md)单独部署支持预发布版本的反馈服务，并确认反馈包、诊断报告和事件均能接收 beta 与 rc。只更新桌面会导致提交被拒。使用隔离环境与合成资料验收，未单独批准不部署或投递真实反馈。后续改变版本格式时，同时核对更新清单、运行时和云端契约。
+
+## 构建和验收
+
+版本 PR 经过批准并合入后，按计划执行下列命令。确认工作流所在仓库、分支、运行编号和提交。手动构建会先跑完整 CI，通过后在原生 Windows x64 Runner 验包，公开仓库同时验证 macOS Apple Silicon。Windows 原件存入发布草稿 candidate-运行编号-尝试次数。仅使用本次全流程成功的草稿。若重试，请重跑所有任务。失败或废弃的草稿不能发布，清理前另行确认。
+
+~~~sh
+gh workflow run desktop.yml --ref master
+gh run list --workflow desktop.yml --event workflow_dispatch --limit 5
+gh run watch "$RUN_ID" --exit-status
+~~~
+
+Windows 安装文件为 ScriptAdapt-Setup.exe。内测首次手动安装，不迁移网页宿主数据。Windows 无发布者证书时须披露 SmartScreen 风险。公开仓库使用 macos-latest，限定 ARM64，检查应用与随包 Node 架构、挂载及启动。Mac 仅验包，分发前需补验签名、公证和更新。不构建 Intel 包。
+
+Windows 首装使用普通交互安装。只等待安装器本身退出，先核对自动出现的主窗口、随包 Node 服务和额外控制台，再由 Playwright 独立启动走读。隐藏控制台也可能有 conhost 进程。用独立探针检查后台服务控制台的窗口可见性，并用普通 Node 控制台做对照。静默安装会跳过自动打开，测试脚本主动启动也无法发现这一遗漏。
+
+Windows 升级演练只在临时 Runner 中运行。安装目录和测试副本都放在 RUNNER_TEMP。系统临时目录可能在另一块盘，跨盘重命名会报 EXDEV。使用独立测试安装副本、临时公钥与本机回环服务，模拟低版本收到原始候选包，验证用户点击前不下载、安装重启以及项目目录保留。它无法证明国内网络与生产密钥，也无法代替两个真实发布版本之间的升级。单独记录真机 Agent、关窗任务、剪贴板、退出保护、冷启动、安装耗时和平台权限等未验项目。
+
+## 只读候选报告
+
+在可信、干净且检出对应 SHA 的工作区安装依赖。先核对 Run 的 headSha 和代码评审记录。以下命令只读取 GitHub 信息，下载到临时目录并计算指纹，不读取签名私钥。
+
+~~~sh
+node scripts/publish-desktop.mjs "$RUN_ID" windows-x64
+~~~
+
+[报告工具](../scripts/publish-desktop.mjs)核对来源、分支、提交、记录、工件和 Runner 日志中的摘要。列出合入范围、用户变更、实际检查结果与未验证项，请负责人确认具体版本、平台和候选。指纹用来识别候选，不能代替授权。
+
+## 获批发布与恢复
+
+在相同提交执行 `node scripts/publish-desktop.mjs "$RUN_ID" windows-x64 --publish "$FINGERPRINT"`。需已登录的 gh、Workbench CLI 和 RELEASE_KEY 指向的 Ed25519 私钥，默认 ~/.config/chuhai-release/signing.pem。私钥只在签名机使用。客户端信任的公钥随包提供。不要把密钥内容写进命令、日志或 GitHub。
+
+1. 再次下载原工件，复核指纹、线上版号及签名。失败立即停止。没有重新打包的步骤。
+2. 核对发布草稿的唯一附件、摘要和目标提交后，原地改为正式版本标签并发布，复查 Tag。此时仓库读者可以下载。
+3. [上传适配器](../scripts/publish-workbench.mjs)写入 /srv/chuhai-updates/desktop/平台/版本，逐个公网下载验证后原子切换 latest.json。此目录公开可读。每平台同时只运行一个发布命令。
+4. 核对 [签名清单](../apps/workbench/desktop/manifest.ts)、版本和附件摘要。客户端首次启动及每 6 小时检查，也可手动检查。点击后下载，编辑、写入、同步或任务占用时保留待安装状态。真实旧桌面版升级复测通过后才记录升级闭环。
+
+| 失败位置 | 处理 |
+|---|---|
+| 工件或摘要不匹配 | 不签名。确认尝试次数，必要时新建候选重新批准 |
+| 候选草稿不符或 Tag 被占用 | 停止并检查提交和附件，禁止强推或覆盖现有版本 |
+| GitHub 已发布，国内分发失败 | 记录部分发布，分别读回线上 latest.json 和版本目录判断影响。保留原件，禁止直接重跑。审查修复后使用更高版本 |
+| 清单已切换，用户更新异常 | 先核实可下载性和签名，记录影响。已安装设备不降级，优先更高补丁版本 |
+
+Issue 记录候选、签名结论、渠道 URL、验证设备和剩余风险。只关闭达到交付条件的 Issue。核对 Project 与 Milestone 后结束发布。发版不替代用户反馈复测。

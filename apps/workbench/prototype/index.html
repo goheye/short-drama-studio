@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>编剧工作台 · 双主题原型</title>
+    <script>
+      try {
+        const mode = JSON.parse(localStorage.getItem('walk-theme'))
+        if (['system', 'light', 'dark'].includes(mode)) document.documentElement.dataset.preference = mode
+      } catch {}
+      document.documentElement.dataset.preference ||= 'light'
+      const root = document.documentElement
+      root.dataset.active =
+        root.dataset.preference === 'system'
+          ? matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : root.dataset.preference
+    </script>
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script defer src="./app.js"></script>
+  </body>
+</html>

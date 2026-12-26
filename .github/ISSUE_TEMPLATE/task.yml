@@ -1,0 +1,29 @@
+name: 研发任务
+description: 记录功能、缺陷、调研或工程任务，供独立会话接手
+labels: ["source:internal"]
+body:
+  - type: markdown
+    attributes:
+      value: 只放脱敏复现信息和合成样本。请勿粘贴原剧、账号、密钥、私人截图或原始日志。
+  - type: markdown
+    attributes:
+      value: 使用右侧标签选择类型、模块和优先级。分诊时可补全。确定目标版本后再设置里程碑。
+  - type: textarea
+    id: context
+    attributes:
+      label: 问题和目标
+      description: 谁在什么场景遇到了什么问题？缺陷请给出版本、环境和复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 变更范围与依赖
+      description: 关联 WB 编号、设计、前置任务、共享文件和本次不改的范围。待分析的内容可暂留空。
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收办法
+      description: 写出能观察到的结果、必须保留的行为及验证环境。调研请说明需要回答的问题。
+    validations:
+      required: true

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+for f in fullchain.pem privkey.pem; do
+  install -m 600 -o chuhai-edge "$RENEWED_LINEAGE/$f" /var/lib/chuhai-edge/"$f"
+done
+if systemctl is-active --quiet chuhai-edge; then systemctl reload chuhai-edge; fi
