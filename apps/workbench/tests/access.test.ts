@@ -18,12 +18,13 @@ test('DSH 讨论与生产锁定不同原生权限，按 ACP 能力声明发送�
     script,
     `
  import {createInterface} from 'node:readline'
- import {appendFileSync} from 'node:fs'
+ import {appendFileSync,existsSync} from 'node:fs'
+ if(process.env.RELEASE_KEY || process.env.GH_TOKEN || process.env.WORKBENCH_DSH) process.exit(1)
  appendFileSync('modes',process.env.DSH_PERMISSION_MODE+'\\n')
  for await(const line of createInterface({input:process.stdin})){
    const {method,id,params}=JSON.parse(line)
    let result
-   if(method==='initialize')result={protocolVersion:1,agentCapabilities:{promptCapabilities:{image:process.env.TEST_IMAGES==='yes'}}}
+   if(method==='initialize')result={protocolVersion:1,agentCapabilities:{promptCapabilities:{image:existsSync('images')}}}
    else if(method==='session/new')result={sessionId:'a',configOptions:[{id:'model',type:'select',name:'Model',currentValue:'test',options:[{name:'Test',value:'test'}]}]}
    else if(method==='session/prompt'){
      appendFileSync('sent',params.prompt.map(x=>x.type).join(',')+'\\n')
@@ -36,7 +37,8 @@ test('DSH 讨论与生产锁定不同原生权限，按 ACP 能力声明发送�
     DSH_HOME: root,
     WORKBENCH_DSH: script,
     DSH_PERMISSION_MODE: 'danger-full-access',
-    TEST_IMAGES: 'no',
+    RELEASE_KEY: 'synthetic',
+    GH_TOKEN: 'synthetic',
   }
   const old = { ...process.env }
   t.after(async () => {
@@ -52,7 +54,7 @@ test('DSH 讨论与生产锁定不同原生权限，按 ACP 能力声明发送�
   resetAgentDiscovery()
   const pic = { mimeType: 'image/jpeg' as const, data: '/9j/AA==' }
   for (const enabled of [false, true]) {
-    process.env.TEST_IMAGES = enabled ? 'yes' : 'no'
+    if (enabled) writeFileSync(join(cwd, 'images'), '')
     const ctl = new AbortController()
     try {
       const ask = await openChannel('dsh', '', cwd, ctl.signal)

@@ -10,7 +10,7 @@
     "build": "tsc && electron-vite build && node desktop/bundle.mjs",
     "test": "node --test tests/*.test.ts",
     "test:ui": "node tests/browser.ts",
-    "pack": "electron-builder --config electron-builder.yml",
+    "pack": "electron-builder --config out/builder.json",
     "test:desktop": "node tests/desktop.ts && node tests/desktop-delivery.ts"
   },
   "dependencies": {

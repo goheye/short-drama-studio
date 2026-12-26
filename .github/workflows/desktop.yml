@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'apps/workbench/desktop/**'
+      - 'apps/workbench/server/infrastructure/config.ts'
       - 'apps/workbench/electron*'
       - 'apps/workbench/package.json'
       - 'apps/workbench/public/**'
@@ -43,7 +44,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run pack -w apps/workbench -- --publish never
+        if: github.event_name == 'pull_request'
+      - &officialBuild
+        if: *manualCandidate
+        run: npm run build
+        env:
+          WORKBENCH_OFFICIAL: '1'
+          WORKBENCH_CLOUD: ${{ vars.WORKBENCH_CLOUD }}
+          WORKBENCH_UPDATES: ${{ vars.WORKBENCH_UPDATES }}
+      - run: npm run pack -w apps/workbench -- --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Windows 安装与启动
@@ -87,13 +96,10 @@ jobs:
             --title "Windows 候选 $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --notes "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
   mac:
     name: macOS (Apple Silicon)
-    needs: verify
-    if: >-
-      !cancelled() && !github.event.repository.private &&
-      (github.event_name == 'pull_request' || needs.verify.result == 'success')
+    if: github.event_name == 'pull_request' && !github.event.repository.private
     runs-on: macos-latest
     timeout-minutes: 25
-    steps:
+    steps: &macSteps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -108,6 +114,8 @@ jobs:
           test "$(node -p process.arch)" = arm64
       - run: npm ci
       - run: npm run build
+        if: github.event_name == 'pull_request'
+      - *officialBuild
       - run: npm run pack -w apps/workbench -- --mac --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -124,7 +132,16 @@ jobs:
           test "$(lipo -archs "$app/Contents/Resources/service/node")" = arm64
           DESKTOP_BINARY="$binary" npm run test:desktop
           shasum -a 256 dist/desktop.dmg dist/desktop.zip
+  mac-candidate:
+    name: macOS 候选 (Apple Silicon)
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'goheye/short-drama-studio' && !github.event.repository.private
+    environment: official
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps: *macSteps
   candidate:
+    environment: official
     name: Windows (windows-x64)
     needs: verify
     if: *manualCandidate

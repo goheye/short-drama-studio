@@ -22,11 +22,10 @@ Windows x64 为当前分发目标。macOS 仅验证 Apple Silicon，签名、公
 
 ## 本地启动
 
-需要 Node.js 24.9 以上及已配置的 DSH、Codex 或 Claude Code。在「设置」中检测并选择本机内核。导入在本机完成，启动生产任务、发送助手消息、生成方案或试写时，所选内核会使用对应的项目资料。
+使用 Node.js 24.9 以上。构建、导入与离线测试无需个人配置，默认不连接云端或更新服务。调用模型前需配置 DSH、Codex 或 Claude Code。在「设置」中检测并选择本机内核。导入在本机完成，启动生产任务、发送助手消息、生成方案或试写时，所选内核会使用对应的项目资料。
 
 ```sh
 make install
-make build
 make start
 ```
 

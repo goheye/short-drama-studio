@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { driverConfig, agentEnv } from '../config.ts'
 import { dirname, join } from 'node:path'
 
 let cachedDsh: string | undefined
@@ -12,6 +12,7 @@ function usable(path: string) {
 function fromPath() {
   try {
     const output = execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', ['dsh'], {
+      env: agentEnv('system'),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 1500,
@@ -42,6 +43,7 @@ function fromWindowsShortcuts() {
   `
   try {
     const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: agentEnv('system'),
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 3000,
@@ -74,14 +76,7 @@ function fromKnownLocations() {
 
 export function resolveDshCommand() {
   if (cachedDsh) return cachedDsh
-  cachedDsh =
-    process.env.WORKBENCH_DSH ||
-    fromPath() ||
-    fromWindowsShortcuts() ||
-    fromKnownLocations() ||
-    (existsSync(join(homedir(), 'Documents/Dev/learn/deepseek-harness/apps/cli/lib/bin.js'))
-      ? join(homedir(), 'Documents/Dev/learn/deepseek-harness/apps/cli/lib/bin.js')
-      : 'dsh')
+  cachedDsh = driverConfig().dsh || fromPath() || fromWindowsShortcuts() || fromKnownLocations() || 'dsh'
   return cachedDsh
 }
 

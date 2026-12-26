@@ -1,3 +1,4 @@
+import { agentEnv } from '../config.ts'
 import { taskAccess } from './access.ts'
 import childProcess from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -30,6 +31,7 @@ async function events<T>(
   signal.throwIfAborted()
   const child = childProcess.spawn(engine, args, {
     cwd,
+    env: agentEnv(engine),
     stdio: 'pipe',
     detached: process.platform !== 'win32',
     windowsHide: true,

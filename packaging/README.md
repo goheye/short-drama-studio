@@ -20,13 +20,24 @@
 
 选定 Milestone 后，核对上个实际 Tag 到主线的差异，确认范围和遗漏。开普通短期分支修改 `apps/workbench/package.json` 的 version，运行 `npm install --package-lock-only --ignore-scripts` 同步根锁文件。在 [CHANGELOG](../CHANGELOG.md) 中用唯一的二级标题记录版本，如 `## 1.0.0-beta.1 · 桌面内测候选`，标题下用 1–20 条短横线列表写用户说明，每条不超过 300 字。后续版本新增标题。标记候选不代表已经上线，已发布状态查 Release 和渠道。
 
+## 官方构建配置
+
+按[配置隔离决定](../docs/adr/0031-配置管理与环境隔离.md)，首次候选前创建 GitHub Actions 的 `official` Environment，限制为 master 分支。在该环境的 Variables 中分别设置以下公开地址。不要在仓库或组织级设置同名变量。勿填写令牌、账号、查询参数或片段。
+
+| 名称 | 合成示例 | 使用位置 |
+|---|---|---|
+| WORKBENCH_CLOUD | `https://service.example.org` | 同步、反馈服务根地址 |
+| WORKBENCH_UPDATES | `https://feed.example.org/updates/desktop/` | 客户端、打包元数据及获批发布的渠道根目录，不含平台 |
+
+迁移时沿用已安装客户端的实际地址和目录。仅手动主线候选构建步骤设置 WORKBENCH_OFFICIAL=1，校验失败即停止。客户端从应用包内部读取更新地址。开发、第三方和 PR 默认不带地址，打包元数据仅使用保留的 .invalid 占位，更新关闭。CI 不自动检查更新，Windows 走读主动请求本机临时服务。
+
 ## 维护机配置
 
 发布与反馈整理共用 [SWAS 配置示例](../deploy/cloud/deploy.env.example)。维护机将其复制到 `~/.config/chuhai-release/deploy.env`，填入目标实例和地域，权限设为 600。也可直接提供 RELEASE_INSTANCE 与 RELEASE_REGION。仓库内不存生产实例编号和私钥。只读候选核对、CI 与离线演练无需生产配置。
 
 ## 只在本机演练
 
-运行 `node scripts/tests/release-rehearsal.mjs`。独立进程使用临时密钥和合成安装包，拦截 Git、GitHub、上传和网络调用。检查只读报告无写入、指纹变化拒绝发布、模拟草稿、Tag、渠道和摘要回读。此测试已纳入 `make audit`，无法证明远端权限或线上可用性。
+运行 `node scripts/tests/release-rehearsal.mjs`。独立进程使用临时密钥和合成安装包，拦截 Git、GitHub、上传和网络调用。检查只读报告无写入、指纹或更新地址变化拒绝发布、模拟草稿、Tag、渠道和摘要回读。此测试已纳入 `make audit`，无法证明远端权限或线上可用性。
 
 ## 首次预发布前的云端核对
 
@@ -62,7 +73,7 @@ node scripts/publish-desktop.mjs "$RUN_ID" windows-x64
 
 在相同提交执行 `node scripts/publish-desktop.mjs "$RUN_ID" windows-x64 --publish "$FINGERPRINT"`。需已登录的 gh、Workbench CLI 和 RELEASE_KEY 指向的 Ed25519 私钥，默认 ~/.config/chuhai-release/signing.pem。私钥只在签名机使用。客户端信任的公钥随包提供。不要把密钥内容写进命令、日志或 GitHub。
 
-1. 再次下载原工件，复核指纹、线上版号及签名。失败立即停止。没有重新打包的步骤。
+1. 再次下载原工件，复核指纹、线上版号及签名。维护机 gh 需能读取 official 环境的 WORKBENCH_UPDATES。脚本将其规范化后与候选报告中的更新地址摘要核对，不一致时重新构建并审批。失败立即停止。没有重新打包的步骤。
 2. 核对发布草稿的唯一附件、摘要和目标提交后，原地改为正式版本标签并发布，复查 Tag。此时仓库读者可以下载。
 3. [上传适配器](../scripts/publish-workbench.mjs)写入 /srv/chuhai-updates/desktop/平台/版本，逐个公网下载验证后原子切换 latest.json。此目录公开可读。每平台同时只运行一个发布命令。
 4. 核对 [签名清单](../apps/workbench/desktop/manifest.ts)、版本和附件摘要。客户端首次启动及每 6 小时检查，也可手动检查。点击后下载，编辑、写入、同步或任务占用时保留待安装状态。真实旧桌面版升级复测通过后才记录升级闭环。

@@ -17,7 +17,8 @@ npm start --prefix apps/cloud
 read -rsp '初始密码 ' pw
 printf %s "$pw" | node apps/cloud/app/create-user.ts testuser
 unset pw
-WORKBENCH_CLOUD=http://127.0.0.1:4181 WORKBENCH_ROOT="$(mktemp -d)" PORT=4190 npm start --prefix apps/workbench
+make build
+WORKBENCH_CLOUD=http://127.0.0.1:4181 npm start --prefix apps/workbench -- --user-data-dir="$(mktemp -d)"
 ```
 
 ## 内测部署
@@ -26,7 +27,7 @@ WORKBENCH_CLOUD=http://127.0.0.1:4181 WORKBENCH_ROOT="$(mktemp -d)" PORT=4190 np
 
 - chuhai-sync 只监听回环 TCP 4182。此前的 4181 仅供原型本机验证，数据目录独立，不参与公网路由。
 - chuhai-edge 运行 Caddy，仅将 TCP 443 的 HTTPS 请求转给同步服务。证书和私钥由 cert-install 复制到该服务的私有状态目录。首次签发使用 Certbot standalone、IP 地址和 shortlived 配置，TCP 80 留给 HTTP-01 验证。
-- chuhai-renew.timer 每 6 小时调度一次续期检查。成功续期后重新加载 Caddy。迁移时更新证书名称、Caddy 证书文件和客户端 WORKBENCH_CLOUD。服务端无云厂商 SDK。
+- chuhai-renew.timer 每 6 小时调度一次续期检查。成功续期后重新加载 Caddy。安装或升级 [续证单元](../../deploy/cloud/chuhai-renew.service)前，在服务器创建仅 root 可写的 `/etc/chuhai/renew.env`，写入 `CERT_NAME=实际证书名称`，以 Certbot 已有记录为准。缺值时单元停止，避免误续其他证书。迁移时核对证书、Caddy 和[官方构建变量](../../packaging/README.md)。服务端无云厂商 SDK。
 - 管理员用 `systemctl status chuhai-sync chuhai-edge chuhai-renew.timer` 查看状态。健康探针为 `GET /health`。不要把工作台令牌或账号密码写入部署文件。
 
 ## 数据与行为
