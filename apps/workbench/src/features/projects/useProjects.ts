@@ -1,7 +1,7 @@
 import { useProjectPolling } from './useProjectPolling.ts'
 import { readPreference, savePreference } from '../../shared/preferences.ts'
 import { projectRow, type ProjectRow, type ProjectChange } from '../../../shared/domain/projects.ts'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   stages,
   type Group,
@@ -20,6 +20,17 @@ type Popup =
   | { kind: 'help' }
   | { kind: 'names' }
   | { kind: 'history' | 'changes' | 'confirm' | 'reopen' | 'back' }
+// Only navigation state lives here. Never retain manuscript text or unsaved edits.
+export type ReviewPosition = {
+  group: Group
+  focus: string
+  solo: boolean
+  thread?: number
+  top: number
+  episode?: { id: string; top: number }
+}
+export type ScriptPosition = { project: string; version: number; no: number; revision: number; top: number }
+
 export function useProjects() {
   const [page, screen] = useState<'review' | 'script' | 'delivery'>('review')
   const [archive, readArchive] = useState<Version>()
@@ -34,11 +45,24 @@ export function useProjects() {
   const [diff, compare] = useState(false)
   const [busy, working] = useState(false)
   const [error, fail] = useState('')
+  const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null)
   const [directory, toggleDirectory] = useState(false)
   const [solo, only] = useState(false)
   const [group, select] = useState<Group>('people')
   const [focus, focusOn] = useState('')
+  const positions = useRef<Partial<Record<Stage, { project: string; version: number; at: ReviewPosition }>>>(
+    {},
+  )
+  const readPosition = useRef<(() => ReviewPosition) | null>(null)
+  const scriptPosition = useRef<ScriptPosition | null>(null)
+  const [resume, restore] = useState<ReviewPosition>()
+  function leaveReader() {
+    const version = p?.current[stage]
+    if (p && version && !history && page === 'review' && readPosition.current)
+      positions.current[stage] = { project: p.id, version: version.id, at: readPosition.current() }
+  }
   function reset(stage: Stage) {
+    restore(undefined)
     readPlan(false)
     only(false)
     toggleDirectory(false)
@@ -223,17 +247,30 @@ export function useProjects() {
     }
   }
   const goPage = (next: 'script' | 'delivery') => {
+    leaveReader()
     reset('plan')
     screen(next)
     if (p) savePreference(p.id, next)
   }
-  const go = (stage: Stage) => {
-    reset(stage)
-    if (p) savePreference(p.id, stage)
+  const go = (next: Stage) => {
+    leaveReader()
+    reset(next)
+    if (!p) return
+    const saved = positions.current[next]
+    if (saved && saved.project === p.id && saved.version === p.current[next]?.id) {
+      select(saved.at.group)
+      focusOn(saved.at.focus)
+      only(saved.at.solo)
+      restore(saved.at)
+    }
+    savePreference(p.id, next)
   }
   return {
     go,
     goPage,
+    readPosition,
+    resume,
+    scriptPosition,
     run,
     page,
     screen,
@@ -260,6 +297,8 @@ export function useProjects() {
     fail,
     directory,
     toggleDirectory,
+    searchSlot,
+    setSearchSlot,
     solo,
     only,
     group,

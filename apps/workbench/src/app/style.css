@@ -122,14 +122,6 @@ svg {
 .right {
   margin-left: auto;
 }
-header {
-  background: var(--paper);
-  color: var(--ink);
-}
-header .wrap {
-  min-height: 62px;
-  gap: 14px;
-}
 header button {
   background: none;
   border-color: transparent;
@@ -155,27 +147,6 @@ header button:hover:enabled {
   color: var(--accent);
   background: var(--selected);
   font-weight: 550;
-}
-nav {
-  background: var(--paper);
-  border-bottom: 1px solid var(--divider);
-}
-nav .wrap {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-}
-nav button {
-  border: 0;
-  border-radius: 0;
-  border-bottom: 3px solid transparent;
-  font-size: 14px;
-  gap: 10px;
-  padding: 14px 0;
-  color: var(--muted);
-}
-nav button.active {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .num {
   display: inline-flex;
@@ -549,7 +520,6 @@ blockquote {
   .num {
     font-size: 10px;
   }
-  header .wrap,
   .flex {
     gap: 6px;
   }
@@ -1666,13 +1636,6 @@ h1,
   .workspace .reader > article.paper > .pad,
   .workspace .reader > article.pad {
     padding: 16px clamp(16px, 2vw, 28px) 24px;
-  }
-  .workspace .workBar nav .wrap {
-    display: flex;
-    gap: 16px;
-  }
-  .workspace .workBar nav button {
-    padding: 12px 10px;
   }
 }
 @media (max-width: 800px) {

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { ProjectSession } from '../projects/useProjects.ts'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   AudioLines,
   Bookmark,
@@ -7,12 +8,12 @@ import {
   List,
   PanelRight,
   PenLine,
-  Search,
   UserRound,
   X,
 } from 'lucide-react'
 import type { Manuscript, Version } from '../../../shared/domain/model.ts'
 import { parseBody, sceneBlocks, serialize, type Token } from '../../../shared/domain/body.ts'
+import { StageSearch } from '../../shared/StageSearch.tsx'
 import { Dialog } from '../../shared/Dialog.tsx'
 import type { Run } from '../../shared/Run.ts'
 import { useAssistant } from '../assistant/Assistant.tsx'
@@ -20,6 +21,8 @@ import { Render } from './Render.tsx'
 
 type Props = {
   s: Manuscript
+  project: string
+  position: ProjectSession['scriptPosition']
   plan: Version
   scripts: Manuscript[]
   blocks: ReturnType<typeof sceneBlocks>
@@ -43,6 +46,8 @@ const number = (n: number) => String(n).padStart(2, '0')
 
 export function ManuscriptReview({
   s,
+  position,
+  project,
   plan,
   scripts,
   blocks,
@@ -60,8 +65,23 @@ export function ManuscriptReview({
   pager,
 }: Props) {
   const desk = useAssistant()
-  const [left, nav] = useState(innerWidth < 800 ? '' : '场次'),
-    [side, tab] = useState(innerWidth >= 1180 ? '资料' : '')
+  const media = useMemo(() => matchMedia(desk.open ? '(max-width:1130px)' : '(max-width:979px)'), [desk.open])
+  const [narrow, setNarrow] = useState(media.matches)
+  const [index, setIndex] = useState('场次')
+  const [drawer, setDrawer] = useState('')
+  const [side, tab] = useState(innerWidth >= 1180 ? '资料' : '')
+  const left = narrow ? drawer : index
+  const nav = narrow ? setDrawer : setIndex
+  useLayoutEffect(() => {
+    function adjust() {
+      setNarrow(media.matches)
+      setDrawer('')
+      if (media.matches) tab('')
+    }
+    adjust()
+    media.addEventListener('change', adjust)
+    return () => media.removeEventListener('change', adjust)
+  }, [media])
   const [person, filter] = useState(''),
     [active, select] = useState(''),
     [query, search] = useState('')
@@ -74,7 +94,6 @@ export function ManuscriptReview({
   const [draft, edit] = useState<{ row: number; text: string; base: Manuscript; note: boolean }>()
   const [origin, remember] = useState<{ no: number; top: number }>()
   const next = useRef<{ row?: number; scene?: number; top?: number }>({})
-  const input = useRef<HTMLInputElement>(null)
   const info = useRef<HTMLDivElement>(null)
   const parts = useMemo(
     () =>
@@ -118,7 +137,7 @@ export function ManuscriptReview({
   function display(name: string) {
     if (name && desk.open) desk.panel(false)
     tab(name)
-    if (innerWidth < 1000 && name) nav('')
+    if (narrow && name) nav('')
     if (info.current) info.current.scrollTop = 0
   }
   function inspect(key: string) {
@@ -131,7 +150,7 @@ export function ManuscriptReview({
       next.current = { row, scene }
       openEpisode(no)
     } else locate(row, scene)
-    if (innerWidth < 1000) {
+    if (narrow) {
       nav('')
       tab('')
     }
@@ -163,31 +182,35 @@ export function ManuscriptReview({
     )
     measure(Math.round((el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) * 100))
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const el = container.current!
+    return () => {
+      if (!archived)
+        position.current = { project, version: plan.id, no: s.no, revision: s.revision, top: el.scrollTop }
+    }
+  }, [project, plan.id, s.no, s.revision, archived, position])
+  useLayoutEffect(() => {
+    const saved = position.current
+    if (
+      !archived &&
+      saved?.project === project &&
+      saved.version === plan.id &&
+      saved.no === s.no &&
+      saved.revision === s.revision
+    )
+      next.current = { top: saved.top }
+  }, [])
+  useLayoutEffect(() => {
     const dest = next.current
     next.current = {}
     search('')
+    setIndex((old) => (old === '搜索' ? '场次' : old))
     filter('')
     focus(undefined)
     container.current!.scrollTop = dest.top ?? 0
     if (dest.row !== undefined) locate(dest.row, dest.scene)
     scroll()
   }, [s.no])
-  useEffect(() => {
-    const find = (e: KeyboardEvent) => {
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        e.key.toLowerCase() === 'f' &&
-        !document.querySelector('dialog[open]')
-      ) {
-        e.preventDefault()
-        input.current?.focus()
-        input.current?.select()
-      }
-    }
-    window.addEventListener('keydown', find)
-    return () => window.removeEventListener('keydown', find)
-  }, [])
   function start(row: number, note = false) {
     const text = note
       ? (pins.find((p) => p.no === s.no && p.revision === s.revision && p.row === row)?.note ?? '')
@@ -250,49 +273,52 @@ export function ManuscriptReview({
   const changes = edits.filter((e) => e.before.no === s.no)
   return (
     <div className="scriptLayout">
-      <div className="readControls flex">
+      <div className="stageTools readControls">
+        <StageSearch
+          aria-label="搜索本集"
+          placeholder="搜索本集"
+          value={query}
+          onChange={(e) => {
+            search(e.target.value)
+            if (narrow) tab('')
+            nav(e.target.value ? '搜索' : narrow ? '' : '场次')
+          }}
+          onFocus={() => {
+            if (query) nav('搜索')
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Enter' && matches.length) {
+              const m =
+                matches[
+                  (matches.findIndex((p) => p.row === hit?.row && p.scene === hit.scene) + 1) % matches.length
+                ]
+              jump(m.row, s.no, m.scene)
+            }
+            if (e.key === 'Escape') {
+              search('')
+              nav(narrow ? '' : '场次')
+            }
+          }}
+        />
         <button
           title="审阅目录"
+          aria-label="审阅目录"
+          aria-expanded={!!left}
           onClick={() => {
-            if (!left && innerWidth < 1000) tab('')
-            nav(left ? '' : '场次')
+            if (!left && narrow) tab('')
+            nav(left ? '' : query ? '搜索' : '场次')
           }}
         >
           <List />
         </button>
         {pager}
-        <label>
-          <Search />
-          <input
-            ref={input}
-            type="search"
-            placeholder="查本集人物、场景、台词　 Ctrl F"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value)
-              if (innerWidth < 1000) tab('')
-              nav(e.target.value ? '搜索' : '场次')
-            }}
-            onFocus={() => {
-              if (query) nav('搜索')
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && matches.length) {
-                const m =
-                  matches[
-                    (matches.findIndex((p) => p.row === hit?.row && p.scene === hit.scene) + 1) %
-                      matches.length
-                  ]
-                jump(m.row, s.no, m.scene)
-              }
-              if (e.key === 'Escape') {
-                search('')
-                nav('场次')
-              }
-            }}
-          />
-        </label>
-        <button aria-pressed={emphasis} onClick={() => emphasize(!emphasis)}>
+        <button
+          title="突出对白"
+          aria-label="突出对白"
+          aria-pressed={emphasis}
+          onClick={() => emphasize(!emphasis)}
+        >
           <AudioLines />
           突出对白
         </button>
@@ -300,14 +326,22 @@ export function ManuscriptReview({
           <Bookmark />
           待核 {current.length}
         </button>
-        <button title="资料侧栏" onClick={() => display(right ? '' : '资料')}>
+        <button title="资料侧栏" aria-expanded={!!right} onClick={() => display(right ? '' : '资料')}>
           <PanelRight />
         </button>
         {actions}
       </div>
-      <div className="readingDesk">
+      <div
+        className={narrow ? 'readingDesk narrowDesk' : 'readingDesk'}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && narrow) {
+            nav('')
+            tab('')
+          }
+        }}
+      >
         {left && (
-          <aside className="readingIndex">
+          <aside className="readingIndex" aria-label="剧本目录">
             <div className="readTabs">
               {['场次', '对白', '剧集'].map((t) => (
                 <button key={t} aria-pressed={t === left} onClick={() => nav(t)}>
@@ -319,7 +353,15 @@ export function ManuscriptReview({
               </button>
             </div>
             <div className="readScroll">
-              {left === '剧集' && directory}
+              {left === '剧集' && (
+                <div
+                  onClick={(e) => {
+                    if (narrow && (e.target as HTMLElement).closest('button:enabled')) nav('')
+                  }}
+                >
+                  {directory}
+                </div>
+              )}
               {left === '场次' && (
                 <>
                   {blocks.map((b, i) => (
@@ -508,7 +550,7 @@ export function ManuscriptReview({
                       <button
                         className="right"
                         onClick={() => {
-                          if (innerWidth < 1000) tab('')
+                          if (narrow) tab('')
                           nav('对白')
                           filter(item.id)
                         }}
