@@ -204,6 +204,7 @@ export function ManuscriptReview({
     const dest = next.current
     next.current = {}
     search('')
+    setDrawer('')
     setIndex((old) => (old === '搜索' ? '场次' : old))
     filter('')
     focus(undefined)

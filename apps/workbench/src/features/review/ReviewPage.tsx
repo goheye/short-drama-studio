@@ -199,7 +199,7 @@ export function ReviewPage({
                 closeDirectory={() => toggleDirectory(false)}
                 project={p.id}
                 act={act}
-                key={p.id + stage + (history?.id ?? '')}
+                key={JSON.stringify([p.id, stage, version.id, !!history])}
                 group={group}
                 focus={focus}
                 onSelect={(r) => {

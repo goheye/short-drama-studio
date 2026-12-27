@@ -1,7 +1,7 @@
 import { useProjectPolling } from './useProjectPolling.ts'
 import { readPreference, savePreference } from '../../shared/preferences.ts'
 import { projectRow, type ProjectRow, type ProjectChange } from '../../../shared/domain/projects.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   stages,
   type Group,
@@ -56,6 +56,11 @@ export function useProjects() {
   const readPosition = useRef<(() => ReviewPosition) | null>(null)
   const scriptPosition = useRef<ScriptPosition | null>(null)
   const [resume, restore] = useState<ReviewPosition>()
+  // Only the transition back to the stage may apply the snapshot. Later remounts
+  // (for example returning from the changes list) must use the current selection.
+  useLayoutEffect(() => {
+    if (resume) restore(undefined)
+  }, [resume])
   function leaveReader() {
     const version = p?.current[stage]
     if (p && version && !history && page === 'review' && readPosition.current)

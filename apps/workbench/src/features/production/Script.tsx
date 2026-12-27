@@ -184,7 +184,7 @@ export function Script({
           }
         >
           <span className="fullStatus">{data.editedAfterCheck ? '核对后已修改' : '已完成集中核对'}</span>
-          <span className="shortStatus">{data.editedAfterCheck ? '核对后有改动' : '已核对'}</span>
+          <span className="shortStatus">{data.editedAfterCheck ? '核对后手改' : '已核对'}</span>
         </div>
       )}
       <span className="right" />

@@ -236,10 +236,12 @@ export async function checkLayout(browser: Browser, url: string) {
     view.plan!.confirmed = true
     view.production.saved = [12, 13]
     view.production.checked = true
+    view.production.editedAfterCheck = true
     const version = view.current.plan!
     version.map = [12, 13].map((no) => ({ no, original: no }))
     view.production.map = version.map
     version.number = 5
+    version.parent = 1
     version.items = ['诺拉', '伊莱', '梅芙', '马丁', '旧灯塔值班室', '灯塔外廊', '礁石滩', '小艇船舱'].map(
       (name, i) => ({
         group: i < 4 ? 'people' : 'places',
@@ -338,6 +340,21 @@ async function checkStages(p: Page) {
       await p.getByRole('button', { name: '切换到浅色' }).click()
       await p.locator('.aiLaunch').click()
     }
+    if (width === 1250) {
+      await go('改编设计')
+      await p.getByRole('button', { name: '剧情线索', exact: true }).click()
+      const thread = p.locator('.reviewDirectory .entry').last()
+      const title = await thread.locator('span').innerText()
+      await thread.click()
+      await go('交付')
+      await go('改编设计')
+      await p.getByRole('heading', { name: title, exact: true }).waitFor()
+      await p.getByRole('button', { name: '人物', exact: true }).click()
+      await p.locator('.recordMast').waitFor()
+      await p.getByRole('button', { name: '本轮变化', exact: true }).click()
+      await p.getByRole('button', { name: '全部内容', exact: true }).click()
+      await p.locator('.recordMast').waitFor()
+    }
     await go('原剧理解')
     await p.locator('.reviewDirectory').waitFor({ state: 'attached' })
     assert(
@@ -397,8 +414,14 @@ async function checkStages(p: Page) {
     await go('剧本')
     await p.locator('#script-12').waitFor()
     assert.equal(await paper.evaluate((el) => el.scrollTop), 540)
+    if (width === 980) {
+      await p.locator('.checkedStatus').getByText('核对后手改').waitFor()
+      await p.getByLabel('搜索本集').fill('白瓷杯')
+      await p.locator('.readingIndex').waitFor()
+    }
     await p.getByRole('button', { name: '下一集', exact: true }).first().click()
     await p.locator('#script-13').waitFor()
+    if (width === 980) assert(await p.locator('.readingIndex').isHidden())
     assert.equal(await p.locator('.aiDesk').isVisible(), width !== 1250)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }

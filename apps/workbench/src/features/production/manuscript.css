@@ -391,7 +391,10 @@ main:has(.scriptLayout) .checkedStatus {
   }
 }
 @container (max-width: 805px) {
-  .readControls .checkedStatus {
+  .readControls {
+    padding-inline: 6px;
+  }
+  .readControls .scriptActions button.primary svg {
     display: none;
   }
   .readControls .stageSearch {
