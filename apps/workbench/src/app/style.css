@@ -1121,9 +1121,6 @@ dialog:has(.issueList) {
     padding: 7px 10px;
   }
 }
-main:has(.scriptLayout) {
-  padding-bottom: 20px;
-}
 .scriptLayout .entry.selected {
   box-shadow: inset 3px 0 var(--accent);
   font-weight: 650;

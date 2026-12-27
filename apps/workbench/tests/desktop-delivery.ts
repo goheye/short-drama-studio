@@ -51,13 +51,24 @@ test('独立桌面进程导出并保存 Excel，窗口恢复不重启业务', { 
     await page.getByText(/1 个项目，共/).waitFor()
     await page.locator('dialog:has(.settingsShell) .close').click()
     if (await page.locator('.mobileDrawer[open]').count()) await page.keyboard.press('Escape')
-    if (process.platform === 'win32') {
-      assert(await page.locator('html').evaluate((el) => el.classList.contains('windows')))
-      assert(
-        await page
-          .locator('.workBar header button')
-          .evaluateAll((nodes) => nodes.every((e) => e.getBoundingClientRect().right < innerWidth - 135)),
-      )
+    // Exercise the actual desktop title bar, including the Windows caption-button reservation.
+    const nav = page.getByRole('navigation', { name: '工作阶段' })
+    const baseline = await nav.boundingBox()
+    assert(baseline)
+    for (const name of ['原剧理解', '改编设计', '剧本', '交付', '改编设计']) {
+      await nav.getByRole('button', { name: new RegExp(name) }).click()
+      await nav.locator('[aria-current=page]').filter({ hasText: name }).waitFor()
+      if (name === '剧本') await page.locator('#script-1').waitFor()
+      assert.deepEqual(await nav.boundingBox(), baseline)
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      if (process.platform === 'win32') {
+        assert(await page.locator('html').evaluate((el) => el.classList.contains('windows')))
+        assert(
+          await page
+            .locator('.workBar header button')
+            .evaluateAll((nodes) => nodes.every((e) => e.getBoundingClientRect().right < innerWidth - 135)),
+        )
+      }
     }
     const result = await page.evaluate(async (id) => {
       const url = '/api/projects/' + id
