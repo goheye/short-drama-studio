@@ -9,7 +9,7 @@ export function Delivery({ view, run, busy }: { view: View; run: Run; busy: bool
   const ready = p.checked && !p.problems?.length && (!p.run || p.run.error)
   return (
     <>
-      <div className="flex title">
+      <div className="stageTools">
         <h1>交付</h1>
         <span className="tag">蓝本 V{view.current.plan!.number}</span>
         <button disabled={busy || !ready} className="primary right" onClick={() => run({ type: 'export' })}>
@@ -22,7 +22,7 @@ export function Delivery({ view, run, busy }: { view: View; run: Run; busy: bool
       ) : (
         !ready && <div className="alert">请完成全部集数写作和集中核对，处理阻断问题后再交付。</div>
       )}
-      <div className="homegrid">
+      <div className="deliveryGrid">
         <section className="paper pad prep">
           <h2>交付记录</h2>
           <p>

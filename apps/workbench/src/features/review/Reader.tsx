@@ -1,3 +1,4 @@
+import type { ProjectSession } from '../projects/useProjects.ts'
 import { useFeedbackEpisode } from '../feedback/Feedback.tsx'
 import { ReviewDirectory } from './ReviewDirectory.tsx'
 import { useAssistant } from '../assistant/Assistant.tsx'
@@ -30,8 +31,10 @@ function spelling(name: string, pinyin: typeof Pinyin) {
   const [first, ...rest] = pinyin(name, { toneType: 'none', type: 'array', mode: 'surname' })
   return cap(first) + ' ' + cap(rest.join(''))
 }
-type Props = {
+type Props = Pick<ProjectSession, 'readPosition' | 'resume'> & {
   solo: boolean
+  searchSlot: HTMLDivElement | null
+  openDirectory: () => void
   directory: boolean
   closeDirectory: () => void
   act: (action: Action) => void
@@ -50,7 +53,11 @@ type Props = {
 
 export function Reader({
   solo,
+  readPosition,
+  resume,
   directory,
+  searchSlot,
+  openDirectory,
   closeDirectory,
   act,
   project,
@@ -66,7 +73,7 @@ export function Reader({
   onSelect,
 }: Props) {
   const a = useAssistant()
-  const [threadMode, threadsOnly] = useState(false)
+  const [threadMode, threadsOnly] = useState(resume?.thread !== undefined)
   const [trail, remember] = useState<({ item: Item; offset: number } | { thread: number; offset: number })[]>(
     [],
   )
@@ -77,7 +84,7 @@ export function Reader({
   const display = (r: Item, localized: boolean) =>
     localized && r.group === 'people' && romanize ? spelling(r.name, romanize) : labelOf(r)
   const [detail, show] = useState<ReactNode>()
-  const [threadIndex, pickThread] = useState(0)
+  const [threadIndex, pickThread] = useState(resume?.thread ?? 0)
   const [active, mark] = useState('')
   const all = preview(version, draft),
     items = all.filter((r) => r.group === group)
@@ -106,7 +113,25 @@ export function Reader({
   useLayoutEffect(() => {
     const saved = anchor.current
     if (ep && saved) align(saved.id, saved.top)
-  }, [a.open, solo])
+  }, [a.open, solo, romanize])
+  useLayoutEffect(() => {
+    readPosition.current = () => ({
+      group,
+      focus,
+      solo,
+      thread: threadMode ? threadIndex : undefined,
+      top: window.scrollY,
+      episode: ep ? currentEpisode() : undefined,
+    })
+    return () => {
+      readPosition.current = null
+    }
+  }, [group, focus, solo, threadMode, threadIndex, ep, readPosition])
+  useLayoutEffect(() => {
+    if (!resume) return
+    if (resume.episode) align(resume.episode.id, resume.episode.top)
+    else window.scrollTo(0, resume.top)
+  }, [resume])
   function jump(r: Item, linked = true) {
     if (threadMode && linked) remember([{ thread: threadIndex, offset: window.scrollY }])
     else if (here && linked && r.group !== group) {
@@ -121,17 +146,19 @@ export function Reader({
       requestAnimationFrame(() => document.getElementById('row-' + r.id)?.scrollIntoView({ block: 'start' }))
     else window.scrollTo(0, 0)
   }
-  useEffect(() => {
+  function currentEpisode() {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-episode]'))
+    const edge =
+      (document.querySelector('.workBar')?.getBoundingClientRect().bottom ?? 0) +
+      (document.querySelector('.trail') ? 64 : 24)
+    const current = nodes.find((n) => n.getBoundingClientRect().bottom > edge) ?? nodes.at(-1)
+    if (current) return { id: current.dataset.episode!, top: current.getBoundingClientRect().top }
+  }
+  useLayoutEffect(() => {
     if (!ep) return
     const sync = () => {
-      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-episode]'))
-      const edge =
-        (document.querySelector('.workBar')?.getBoundingClientRect().bottom ?? 0) +
-        (document.querySelector('.trail') ? 64 : 24)
-      const current = nodes.find((n) => n.getBoundingClientRect().bottom > edge) ?? nodes.at(-1)
-      const id = current?.dataset.episode ?? ''
-      anchor.current = current ? { id, top: current.getBoundingClientRect().top } : undefined
-      mark(id)
+      anchor.current = currentEpisode()
+      mark(anchor.current?.id ?? '')
     }
     sync()
     window.addEventListener('scroll', sync)
@@ -236,14 +263,14 @@ export function Reader({
     return (
       <article className="paper" key={r.id} id={'row-' + r.id} data-episode={ep ? r.id : undefined}>
         <div className="pad">
-          {!ep && (
-            <div className="recordMast">
-              <strong>{groups[group]}</strong>
-              <h2>{label}</h2>
-              <small>{r.info}</small>
-            </div>
-          )}
           <div className="flex head">
+            {!ep && (
+              <div className="recordMast">
+                <strong>{groups[group]}</strong>
+                <h2>{label}</h2>
+                <small>{r.info}</small>
+              </div>
+            )}
             {ep && <h2>{label}</h2>}
             {ep && source && !or && <small>原第 {originalNo} 集</small>}
             {!canEdit && (
@@ -251,6 +278,7 @@ export function Reader({
                 className="right"
                 onClick={() => a.add(version.stage, version.id, { key: r.id, title: label, after: r.text })}
               >
+                <MessageSquare />
                 引用讨论
               </button>
             )}
@@ -407,6 +435,8 @@ export function Reader({
   }
   const directoryBody = (
     <ReviewDirectory
+      searchSlot={directory ? null : searchSlot}
+      openDirectory={openDirectory}
       all={all}
       threads={version.threads ?? []}
       draft={draft}

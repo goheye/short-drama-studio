@@ -39,53 +39,56 @@ export function WorkBar({ session, model, p }: { session: ProjectSession; model:
     <>
       <div className="workBar" ref={measureBar}>
         <header>
-          <div className="wrap flex">
-            <strong className="projectTitle" title={p.name}>
-              {p.name}
-            </strong>
-            <span className="context">{'原剧 ' + p.production.numbers.length + ' 集'}</span>
-            <button className="right" onClick={() => show({ kind: 'history' })}>
-              <History />
-              版本历史
-            </button>
-            {!desk.open && (
-              <button className="aiLaunch" onClick={() => desk.panel(true)}>
-                <Sparkles />
-                编剧助手
+          <div className="barRow">
+            <div className="projectIdentity">
+              <strong className="projectTitle" title={p.name}>
+                {p.name}
+              </strong>
+              <span className="context">{'原剧 ' + p.production.numbers.length + ' 集'}</span>
+            </div>
+            <nav aria-label="工作阶段">
+              {(['source', 'plan', 'script', 'delivery'] as const).map((key, i) => {
+                const disabled =
+                  i >= 2 ? !p.source.confirmed || !p.plan?.confirmed : key === 'plan' && !p.source.confirmed
+                return (
+                  <button
+                    key={key}
+                    disabled={disabled || busy}
+                    aria-current={key === (page === 'review' ? stage : page) ? 'page' : undefined}
+                    title={disabled ? (i >= 2 ? '请先确认改编蓝本' : '请先确认原剧理解') : ''}
+                    onClick={() => (key === 'script' || key === 'delivery' ? goPage(key) : go(key))}
+                  >
+                    <span className="num">
+                      {disabled ? <LockKeyhole /> : p[key as Stage]?.confirmed ? <Check /> : '0' + (i + 1)}
+                    </span>
+                    {['原剧理解', '改编设计', '剧本', '交付'][i]}
+                  </button>
+                )
+              })}
+            </nav>
+            <div className="barActions">
+              <button onClick={() => show({ kind: 'history' })}>
+                <History />
+                版本历史
               </button>
-            )}
+              {!desk.open && (
+                <button className="aiLaunch" onClick={() => desk.panel(true)}>
+                  <Sparkles />
+                  编剧助手
+                </button>
+              )}
+            </div>
           </div>
         </header>
-        <nav>
-          <div className="wrap">
-            {(['source', 'plan', 'script', 'delivery'] as const).map((key, i) => {
-              const disabled =
-                i >= 2 ? !p.source.confirmed || !p.plan?.confirmed : key === 'plan' && !p.source.confirmed
-              return (
-                <button
-                  key={key}
-                  disabled={disabled || busy}
-                  className={key === (page === 'review' ? stage : page) ? 'active' : ''}
-                  title={disabled ? (i >= 2 ? '请先确认改编蓝本' : '请先确认原剧理解') : ''}
-                  onClick={() => (key === 'script' || key === 'delivery' ? goPage(key) : go(key))}
-                >
-                  <span className="num">
-                    {disabled ? <LockKeyhole /> : p[key as Stage]?.confirmed ? <Check /> : '0' + (i + 1)}
-                  </span>
-                  {['原剧理解', '改编设计', '剧本', '交付'][i]}
-                </button>
-              )
-            })}
-          </div>
-        </nav>
         {showReview && !inPlan && (
-          <div className="reviewTools">
+          <div className="stageTools reviewTools">
             {!diff && (
               <button className="catalog" onClick={() => toggleDirectory(true)}>
                 <PanelLeft />
                 目录
               </button>
             )}
+            {!diff && <div className="searchSlot" ref={session.setSearchSlot} />}
             <h1>
               {plan ? '改编蓝本' : '原剧资料'} V{version.number}
             </h1>
@@ -102,7 +105,12 @@ export function WorkBar({ session, model, p }: { session: ProjectSession; model:
             )}
             <div className="right flex">
               {!!version.parent && (
-                <button onClick={() => compare(!diff)}>
+                <button
+                  onClick={() => {
+                    if (!diff) session.leaveReader()
+                    compare(!diff)
+                  }}
+                >
                   {diff ? <BookOpen /> : <History />}
                   {diff ? '全部内容' : '本轮变化'}
                 </button>

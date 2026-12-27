@@ -162,8 +162,11 @@ export async function checkLayout(browser: Browser, url: string) {
         await baseline.locator('.group').last().click()
         const ref = await metrics(baseline, true)
         console.log(width, { ref, actual: m })
-        for (const key of ['bar', 'left', 'right', 'reader', 'title'] as const)
-          assert(Math.abs(ref[key] - m[key]) < 14, key + JSON.stringify({ ref, m }))
+        // Keep the project rail and reading rhythm. The shared header replaces two tall rows.
+        assert(Math.abs(m.left - ref.left) <= 2)
+        assert(m.bar < ref.bar)
+        assert(Math.abs(m.title - m.bar - (ref.title - ref.bar)) < 14)
+        assert(Math.abs(m.reader - m.right - (ref.reader - ref.right)) < 20)
         await capture(baseline, 'reference-outline-' + width)
       }
       await capture(p, 'outline-' + width)
@@ -233,9 +236,12 @@ export async function checkLayout(browser: Browser, url: string) {
     view.plan!.confirmed = true
     view.production.saved = [12, 13]
     view.production.checked = true
+    view.production.editedAfterCheck = true
     const version = view.current.plan!
     version.map = [12, 13].map((no) => ({ no, original: no }))
+    view.production.map = version.map
     version.number = 5
+    version.parent = 1
     version.items = ['诺拉', '伊莱', '梅芙', '马丁', '旧灯塔值班室', '灯塔外廊', '礁石滩', '小艇船舱'].map(
       (name, i) => ({
         group: i < 4 ? 'people' : 'places',
@@ -246,6 +252,7 @@ export async function checkLayout(browser: Browser, url: string) {
           i === 1 ? '陪诺拉上岛，熟悉潮汐和旧船。能认出汽笛声，但还不知道它对诺拉意味着什么。' : '合成资料',
       }),
     )
+    version.items.push(...rows.filter((r) => r.group === 'episodes').map((r) => ({ ...r, refs: [] })))
     const text = readFileSync(join(import.meta.dirname, '../prototype/desktop/episode.txt'), 'utf8')
     await p.route('**/api/projects/layout/scripts/2', (r) =>
       r.fulfill({
@@ -297,12 +304,131 @@ export async function checkLayout(browser: Browser, url: string) {
     await p.locator('.readingIndex .excerpt').last().click()
     assert.equal(await p.locator('.found').count(), 1)
     await p.locator('.found[data-scene="1"]').waitFor()
+    await checkStages(p)
     await p.setViewportSize({ width: 900, height: 600 })
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
-    console.log('设计验收通过 · 固定工具栏、五类目录、分组搜索、线索、末集、窄屏')
+    console.log('设计验收通过 · 四阶段连续切换、阅读位置、固定工具栏、五类目录、分组搜索、线索、末集、窄屏')
   } finally {
     await p.close()
     await baseline?.close()
   }
+}
+
+// Use the actual stage buttons. Reloading between pages would hide lost positions and layout jumps.
+async function checkStages(p: Page) {
+  const go = async (name: string) => {
+    // Locator.click scrolls a sticky control to the middle of the page before clicking.
+    // Click its visible coordinates so the test does not move the reader itself.
+    const button = p.locator('nav').getByRole('button', { name: new RegExp(name) })
+    const box = await button.boundingBox()
+    assert(box && box.y >= 0)
+    await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await p.locator('nav [aria-current=page]').filter({ hasText: name }).waitFor()
+  }
+  const geometry = () =>
+    p.evaluate(() => {
+      const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+      const nav = rect('nav'),
+        bar = rect('.stageTools')
+      return [nav.left, nav.top, nav.width, bar.left, bar.bottom, bar.right].map(Math.round)
+    })
+  await p.evaluate(() => document.documentElement.classList.add('windows'))
+  for (const width of [1250, 1440, 980]) {
+    await p.setViewportSize({ width, height: width === 980 ? 680 : 820 })
+    if (width === 1440) {
+      await p.getByRole('button', { name: '切换到浅色' }).click()
+      await p.locator('.aiLaunch').click()
+    }
+    if (width === 1250) {
+      await go('改编设计')
+      await p.getByRole('button', { name: '剧情线索', exact: true }).click()
+      const thread = p.locator('.reviewDirectory .entry').last()
+      const title = await thread.locator('span').innerText()
+      await thread.click()
+      await go('交付')
+      await go('改编设计')
+      await p.getByRole('heading', { name: title, exact: true }).waitFor()
+      await p.getByRole('button', { name: '人物', exact: true }).click()
+      await p.locator('.recordMast').waitFor()
+      await p.getByRole('button', { name: '本轮变化', exact: true }).click()
+      await p.getByRole('button', { name: '全部内容', exact: true }).click()
+      await p.locator('.recordMast').waitFor()
+      await p.getByRole('button', { name: '本轮变化', exact: true }).click()
+      await go('交付')
+      await go('改编设计')
+      await p.locator('.recordMast').waitFor()
+    }
+    await go('原剧理解')
+    await p.locator('.reviewDirectory').waitFor({ state: 'attached' })
+    assert(
+      await p
+        .locator('.workBar header button')
+        .evaluateAll((buttons) => buttons.every((e) => e.getBoundingClientRect().right <= innerWidth - 135)),
+    )
+    const frame = await geometry()
+    const search = p.getByLabel('搜索条目')
+    await p.keyboard.press('Control+f')
+    await p.locator('input[aria-label="搜索条目"]:focus').waitFor()
+    await search.fill('县人民医院')
+    await search.press('Enter')
+    await p.locator('.recordMast').getByText('县人民医院').waitFor()
+    await go('改编设计')
+    assert.deepEqual(await geometry(), frame)
+    await p.keyboard.press('Control+f')
+    await p.locator('input[aria-label="搜索条目"]:focus').waitFor()
+    const number = width === 1250 ? 36 : width === 1440 ? 25 : 40
+    const row = '#row-e' + number
+    await search.fill('第 ' + number + ' 集')
+    await search.press('Enter')
+    await p.waitForFunction((row) => {
+      const y = document.querySelector(row)?.getBoundingClientRect().top
+      const edge = document.querySelector('.stageTools')!.getBoundingClientRect().bottom
+      return y !== undefined && Math.abs(y - edge - 4) < 2
+    }, row)
+    const top = await p.locator(row).evaluate((e) => e.getBoundingClientRect().top)
+    await go('剧本')
+    await p.locator('#script-13').waitFor()
+    await p.getByRole('button', { name: '上一集', exact: true }).first().click()
+    await p.locator('#script-12').waitFor()
+    assert.deepEqual(await geometry(), frame)
+    assert.equal(await p.locator('.readingIndex').isVisible(), width !== 980)
+    if (width === 980) {
+      await p.getByTitle('审阅目录').click()
+      await p.locator('.sceneItem').first().click()
+      assert(await p.locator('.readingIndex').isHidden())
+      await p.getByTitle('收起助手').click()
+      await p.locator('.readingIndex').waitFor()
+      await p.locator('.aiLaunch').click()
+      await p.locator('.readingIndex').waitFor({ state: 'hidden' })
+    }
+    const paper = p.locator('.readingDesk .reader')
+    await paper.evaluate((el) => (el.scrollTop = 540))
+    await capture(p, 'stages-script-' + width)
+    await go('交付')
+    await p.locator('.deliveryGrid').waitFor()
+    assert.deepEqual(await geometry(), frame)
+    await capture(p, 'stages-delivery-' + width)
+    await go('改编设计')
+    assert.deepEqual(await geometry(), frame)
+    const returned = await p.locator(row).evaluate((e) => e.getBoundingClientRect().top)
+    assert(Math.abs(returned - top) < 3, JSON.stringify({ width, top, returned }))
+    await go('原剧理解')
+    await p.locator('.recordMast').getByText('县人民医院').waitFor()
+    await go('剧本')
+    await p.locator('#script-12').waitFor()
+    assert.equal(await paper.evaluate((el) => el.scrollTop), 540)
+    if (width === 980) {
+      await p.locator('.checkedStatus').getByText('核对后手改').waitFor()
+      await p.getByLabel('搜索本集').fill('白瓷杯')
+      await p.locator('.readingIndex').waitFor()
+    }
+    await p.getByRole('button', { name: '下一集', exact: true }).first().click()
+    await p.locator('#script-13').waitFor()
+    if (width === 980) assert(await p.locator('.readingIndex').isHidden())
+    assert.equal(await p.locator('.aiDesk').isVisible(), width !== 1250)
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await p.getByTitle('收起助手').click()
+  await p.evaluate(() => document.documentElement.classList.remove('windows'))
 }
