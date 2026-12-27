@@ -306,10 +306,7 @@ try {
   await click('分集大纲')
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   assert.equal(await page.locator('header').evaluate((el) => el.getBoundingClientRect().top), 0)
-  assert.equal(
-    await page.locator('nav').evaluate((el) => el.getBoundingClientRect().top),
-    await page.locator('header').evaluate((el) => el.getBoundingClientRect().height),
-  )
+  assert(await page.locator('header nav').evaluate((el) => el.getBoundingClientRect().top >= 0))
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot('blueprint')
   await click('切换到浅色')

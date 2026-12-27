@@ -1,50 +1,3 @@
-/* Project navigation, phase navigation and review commands stay above the reading edge. */
-.workBar {
-  background: var(--paper);
-}
-.workspace .workBar header .wrap,
-.workspace .workBar nav .wrap,
-.reviewTools {
-  width: 100%;
-  padding: 0 24px;
-  margin: 0;
-}
-.workspace .workBar header .wrap {
-  min-height: 56px;
-}
-.workspace .workBar nav .wrap {
-  display: flex;
-  gap: 12px;
-  padding-inline: 16px;
-}
-.workspace .workBar nav button {
-  min-height: 44px;
-  padding: 0 12px;
-  border-bottom-width: 2px;
-  gap: 7px;
-}
-.reviewTools {
-  min-height: 52px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  border-bottom: 1px solid var(--divider);
-  background: var(--pane);
-  padding-block: 6px;
-}
-.reviewTools h1 {
-  font:
-    650 14px/1.6 system-ui,
-    sans-serif;
-  letter-spacing: 0;
-}
-.reviewTools button {
-  padding: 6px 10px;
-}
-.reviewTools .link {
-  color: var(--ink);
-}
 .reviewTools .guidance {
   padding: 4px;
   color: var(--muted);
@@ -69,7 +22,7 @@
 }
 .reviewLayout {
   display: grid;
-  grid-template-columns: clamp(182px, 13vw, 220px) minmax(0, 1fr);
+  grid-template-columns: var(--directory-width) minmax(0, 1fr);
   align-items: start;
 }
 .reviewLayout aside {
@@ -85,12 +38,11 @@
   padding: 16px 10px 10px;
   gap: 12px;
 }
-.reviewDirectory .search {
-  margin: 0;
-  flex: none;
+.reviewDirectory .stageSearch {
+  width: 100%;
 }
-.reviewDirectory input {
-  padding: 9px 0;
+.searchSlot:has(.stageSearch) {
+  display: contents;
 }
 .reviewDirectory .branches {
   min-height: 0;
@@ -268,11 +220,6 @@ dialog .reviewDirectory {
   padding: 10px 22px;
   min-height: 64px;
 }
-@media (max-width: 1080px) {
-  .workspace .workBar header .wrap {
-    padding-left: 52px;
-  }
-}
 @media (max-width: 1130px) {
   .workspace:has(.aiDesk) .reviewLayout {
     grid-template-columns: minmax(0, 1fr);
@@ -296,24 +243,6 @@ dialog .reviewDirectory {
   }
 }
 @media (max-width: 800px) {
-  .workspace .workBar header .wrap {
-    padding-right: 8px;
-    gap: 4px;
-  }
-  .workspace .workBar nav .wrap {
-    padding: 0 8px;
-    gap: 4px;
-  }
-  .workspace .workBar nav button {
-    padding: 0 3px;
-    flex: 1;
-    min-height: 38px;
-    gap: 4px;
-  }
-  .reviewTools {
-    padding: 6px 10px;
-    gap: 6px;
-  }
   .reviewTools .right {
     gap: 4px;
   }
@@ -337,42 +266,24 @@ dialog .reviewDirectory {
 .reviewLayout .reader article:not([data-episode]) > .pad {
   padding-top: 0;
 }
-.recordMast {
-  padding: 22px 26px;
-  background: var(--selected);
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 12px;
+.reviewLayout .head:has(.recordMast) {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--divider);
 }
-.recordMast h2 {
-  font-size: 26px;
-  margin: 4px 0;
+.recordMast {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 .recordMast strong {
+  color: var(--accent);
   font-size: 12px;
-  color: var(--accent);
 }
-.recordMast + .head {
-  border-bottom: 1px solid var(--divider);
-  padding-block: 14px;
-  margin-bottom: 20px;
-}
-.recordMast + .head .right {
-  margin: 0;
-  flex: 1;
-  gap: 6px;
-}
-.recordMast + .head .scopeNote {
-  margin-left: auto;
-}
-.reviewLayout .recordMast + .head button:nth-child(2) {
-  background: var(--selected);
-  color: var(--accent);
-}
-.reviewLayout .reader .recordMast + .head button:first-child {
-  border: 1px solid var(--divider);
-  color: var(--ink);
+.reviewLayout .recordMast h2 {
+  font:
+    650 19px/1.5 system-ui,
+    sans-serif;
 }
 .reviewLayout .reader section:last-child small {
   color: var(--accent);
@@ -386,15 +297,6 @@ dialog .reviewDirectory {
   background: var(--selected);
 }
 @media (max-width: 600px) {
-  .recordMast {
-    padding: 14px;
-  }
-  .recordMast h2 {
-    font-size: 21px;
-  }
-  .recordMast + .head .right {
-    gap: 3px;
-  }
   .reviewLayout .head button {
     padding: 6px;
   }

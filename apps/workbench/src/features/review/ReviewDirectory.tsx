@@ -1,15 +1,7 @@
+import { createPortal } from 'react-dom'
+import { StageSearch } from '../../shared/StageSearch.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
-import {
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  Layers,
-  MapPin,
-  PenLine,
-  Search,
-  Users,
-  Waypoints,
-} from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, Layers, MapPin, PenLine, Users, Waypoints } from 'lucide-react'
 import {
   groups,
   labelOf,
@@ -28,6 +20,8 @@ const branches = [
 ] as const
 type Section = Group | 'threads'
 type Props = {
+  searchSlot: HTMLDivElement | null
+  openDirectory: () => void
   all: Item[]
   threads: Thread[]
   draft: Draft
@@ -41,6 +35,8 @@ type Props = {
 const normalize = (text: string) => text.replace(/\s/g, '').toLowerCase()
 
 export function ReviewDirectory({
+  searchSlot,
+  openDirectory,
   all,
   threads,
   draft,
@@ -141,18 +137,27 @@ export function ReviewDirectory({
       </div>
     )
   })
+  const search = (
+    <StageSearch
+      aria-label="搜索条目"
+      placeholder="搜索资料"
+      value={query}
+      openDirectory={openDirectory}
+      onChange={(e) => filter(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Escape' && query) {
+          e.preventDefault()
+          filter('')
+        }
+        if (e.key === 'Enter' && q) list.current?.querySelector<HTMLButtonElement>('.entry')?.click()
+      }}
+    />
+  )
+  const list = useRef<HTMLDivElement>(null)
   return (
-    <div className="reviewDirectory">
-      <label className="search">
-        <Search />
-        <input
-          type="search"
-          aria-label="搜索条目"
-          placeholder="查找名称或集号"
-          value={query}
-          onChange={(e) => filter(e.target.value)}
-        />
-      </label>
+    <div className="reviewDirectory" ref={list}>
+      {searchSlot ? createPortal(search, searchSlot) : search}
       <div className={'branches' + (q ? ' searching' : '')}>
         {results}
         {!results.some(Boolean) && <p className="muted">没有匹配条目</p>}

@@ -25,7 +25,6 @@ const tight = window.matchMedia('(max-width: 1359px)')
 
 export function Workspace({
   assistantOpen,
-  reading,
   children,
   items,
   current,
@@ -35,7 +34,6 @@ export function Workspace({
   manage,
 }: {
   assistantOpen: boolean
-  reading: boolean
   children: ReactNode
   items: ProjectRow[]
   current?: string
@@ -68,7 +66,7 @@ export function Workspace({
   const match = (row: ProjectRow) => row.name.toLowerCase().includes(query.trim().toLowerCase())
   const [limited, limit] = useState(tight.matches)
   const [expanded, expand] = useState(false)
-  const autoFold = !small && (reading || (limited && assistantOpen))
+  const autoFold = !small && limited && assistantOpen
   const mini = !small && (autoFold ? !expanded : collapsed === null ? limited : collapsed === 'yes')
   useEffect(() => {
     const change = () => limit(tight.matches)

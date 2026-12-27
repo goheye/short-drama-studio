@@ -191,11 +191,15 @@ export function ReviewPage({
             ) : (
               <Reader
                 solo={solo}
+                readPosition={session.readPosition}
+                resume={history ? undefined : session.resume}
                 directory={directory}
+                searchSlot={session.searchSlot}
+                openDirectory={() => toggleDirectory(true)}
                 closeDirectory={() => toggleDirectory(false)}
                 project={p.id}
                 act={act}
-                key={p.id + stage + (history?.id ?? '')}
+                key={JSON.stringify([p.id, stage, version.id, !!history])}
                 group={group}
                 focus={focus}
                 onSelect={(r) => {

@@ -1,3 +1,4 @@
+import type { ProjectSession } from '../projects/useProjects.ts'
 import { useFeedbackEpisode } from '../feedback/Feedback.tsx'
 import { ManuscriptReview } from './ManuscriptReview.tsx'
 import { Polish } from '../assistant/Polish.tsx'
@@ -24,6 +25,7 @@ function formats(rows: Token[][]) {
 }
 export function Script({
   view,
+  position,
   plan,
   run,
   busy,
@@ -32,6 +34,7 @@ export function Script({
   archived = false,
 }: {
   view: View
+  position: ProjectSession['scriptPosition']
   plan: Version
   run: Run
   busy: boolean
@@ -163,10 +166,15 @@ export function Script({
   }
   const ready = data.checked && !data.problems?.length
   const actions = (
-    <div className="flex title scriptActions">
+    <div className={s ? 'flex scriptActions' : 'stageTools scriptActions'}>
       <h1>{archived ? '历史剧本' : '剧本'}</h1>
-      <span className="tag">
-        蓝本 V{plan.number} · 已保存 {count} / {all.length} 集
+      <span className="tag" title={`蓝本 V${plan.number} · 已保存 ${count} / ${all.length} 集`}>
+        <span className="fullStatus">
+          蓝本 V{plan.number} · 已保存 {count} / {all.length} 集
+        </span>
+        <span className="shortStatus">
+          V{plan.number} · {count}/{all.length}
+        </span>
       </span>
       {!archived && ready && (
         <div
@@ -175,7 +183,8 @@ export function Script({
             data.editedAfterCheck ? '结构已校验，可按需再次核对承接。' : '可以抽查、手动调整或直接交付。'
           }
         >
-          {data.editedAfterCheck ? '核对后已修改' : '已完成集中核对'}
+          <span className="fullStatus">{data.editedAfterCheck ? '核对后已修改' : '已完成集中核对'}</span>
+          <span className="shortStatus">{data.editedAfterCheck ? '核对后手改' : '已核对'}</span>
         </div>
       )}
       <span className="right" />
@@ -280,6 +289,8 @@ export function Script({
         <ManuscriptReview
           {...{
             actions,
+            position,
+            project: view.id,
             s,
             plan,
             run,

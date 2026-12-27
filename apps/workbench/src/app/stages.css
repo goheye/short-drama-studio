@@ -1,0 +1,290 @@
+/* Keep the native controls above click targets and leave the background draggable. */
+.windows .workBar header,
+.windows .panelBrand,
+.windows .aiHead,
+.windows .projectSpace:not(:has(.workBar))::before {
+  -webkit-app-region: drag;
+}
+.windows :is(button, input, textarea, select, a, dialog) {
+  -webkit-app-region: no-drag;
+}
+.windows .projectSpace:not(:has(.workBar))::before {
+  content: '';
+  height: 40px;
+  display: block;
+}
+.windows .workspace .workBar header {
+  padding-right: max(154px, calc(100vw - env(titlebar-area-width, 100vw) + 10px));
+}
+.windows .aiDesk {
+  padding-top: 38px;
+}
+.windows dialog:not(.mobileDrawer) {
+  max-height: calc(100dvh - 88px);
+}
+.windows .aiDesk::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 38px;
+  -webkit-app-region: drag;
+}
+@media (min-width: 980px) {
+  .windows .workspace:has(.aiDesk) .workBar header {
+    padding-right: 14px;
+  }
+}
+
+.workspace {
+  --directory-width: clamp(202px, 15vw, 244px);
+}
+.workBar {
+  background: var(--paper);
+}
+.workspace .workBar header {
+  container-type: inline-size;
+  padding-inline: 16px;
+  background: var(--canvas);
+}
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  gap: 12px;
+  min-height: 48px;
+  align-items: center;
+}
+.projectIdentity,
+.barActions,
+.workBar nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.projectIdentity {
+  min-width: 0;
+  gap: 10px;
+}
+.workspace .barRow .projectTitle {
+  font-size: 15px;
+  max-width: 100%;
+}
+.barRow .context {
+  white-space: nowrap;
+  background: none;
+  padding: 0;
+}
+.barActions {
+  justify-self: end;
+}
+.barRow nav {
+  border-radius: 10px;
+  background: var(--pane);
+  padding: 3px;
+}
+.workspace .barRow button,
+.stageTools button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 6px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.workspace .barRow nav button[aria-current] {
+  background: var(--paper);
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow:
+    0 1px 3px #0001,
+    0 0 0 1px var(--divider);
+}
+.barRow .num svg {
+  width: 13px;
+  height: 13px;
+}
+.workspace .barRow button:hover:enabled,
+.stageTools button:hover:enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+.workspace .barRow .aiLaunch,
+.stageTools button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--accent);
+}
+@media (max-width: 1080px) {
+  .workspace .workBar header {
+    padding-left: 50px;
+  }
+}
+@container (max-width: 960px) {
+  .barRow .context {
+    display: none;
+  }
+  .workspace .barRow button {
+    padding-inline: 7px;
+  }
+}
+@container (max-width: 755px) {
+  .barRow .num {
+    display: none;
+  }
+  .workspace .barRow button {
+    padding-inline: 5px;
+  }
+}
+@container (max-width: 600px) {
+  .barRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px auto;
+    gap: 0 6px;
+  }
+  .barRow nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-bottom: 6px;
+    gap: 1px;
+  }
+  .barRow nav button {
+    flex: 1;
+  }
+  .workspace .barRow button {
+    font-size: 12px;
+  }
+}
+.stagePage {
+  padding: 0;
+  container-type: inline-size;
+}
+.stagePage > :not(.scriptLayout, .stageTools, .toast, dialog) {
+  width: min(1120px, 94%);
+  margin: 20px auto;
+}
+.stageTools {
+  position: sticky;
+  top: var(--bar-height);
+  z-index: 3;
+  min-height: 50px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 12px;
+  background: var(--canvas);
+  border-bottom: 1px solid var(--divider);
+}
+.workBar .stageTools {
+  position: relative;
+  top: auto;
+}
+.stageTools h1 {
+  font:
+    650 14px/1.6 system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
+.stageTools button.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  padding-inline: 12px;
+}
+.stageTools button.primary:hover:enabled {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+.stageSearch {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  padding: 0 9px;
+  gap: 6px;
+  background: var(--paper);
+  color: var(--muted);
+  width: calc(var(--directory-width) - 22px);
+  min-width: 120px;
+}
+.stageSearch input {
+  margin: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  border: 0;
+  padding: 6px 0;
+  width: 100%;
+  min-width: 0;
+}
+.stageSearch:focus-within {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.stageSearch input:focus-visible {
+  outline: 0;
+}
+.searchSlot + h1 {
+  margin-left: 10px;
+}
+.readControls .stageSearch {
+  flex: 0 1 calc(var(--directory-width) - 22px);
+}
+.deliveryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  gap: 18px;
+  align-items: start;
+}
+.deliveryGrid .paper {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+}
+.deliveryGrid h2 {
+  font: 650 16px/1.6 system-ui;
+  margin: 0 0 8px;
+}
+@container (max-width:740px) {
+  .deliveryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1130px) {
+  .workspace:has(.aiDesk) .reviewTools .stageSearch {
+    display: none;
+  }
+}
+@media (max-width: 979px) {
+  .reviewTools .stageSearch {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .stageTools {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .stageTools button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+
+.stageSearch kbd {
+  white-space: nowrap;
+  font: 11px system-ui;
+}
+@container (max-width:805px) {
+  .readControls .stageSearch kbd {
+    display: none;
+  }
+}
+
+/* Keep the navigation centered when switching between document and pane scrolling. */
+html:has(.workBar) {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}

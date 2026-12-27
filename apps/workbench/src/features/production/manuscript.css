@@ -1,92 +1,5 @@
-/* Keep the native controls above click targets and leave the background draggable. */
-.windows .workBar header,
-.windows .panelBrand,
-.windows .aiHead,
-.windows .projectSpace:not(:has(.workBar))::before {
-  -webkit-app-region: drag;
-}
-.windows :is(button, input, textarea, select, a, dialog) {
-  -webkit-app-region: no-drag;
-}
-.windows .projectSpace:not(:has(.workBar))::before {
-  content: '';
-  height: 40px;
-  display: block;
-}
-.windows .workspace .workBar header .wrap {
-  padding-right: max(154px, calc(100vw - env(titlebar-area-width, 100vw) + 10px));
-}
-.windows .aiDesk {
-  padding-top: 38px;
-}
-.windows dialog:not(.mobileDrawer) {
-  max-height: calc(100dvh - 88px);
-}
-.windows .aiDesk::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 38px;
-  -webkit-app-region: drag;
-}
-@media (min-width: 980px) {
-  .windows .workspace:has(.aiDesk) .workBar header .wrap {
-    padding-right: 14px;
-  }
-}
-.workspace .workBar:has(+ main .scriptActions) header,
-.workspace:has(.scriptActions) .workBar nav {
-  background: var(--canvas);
-  border: 0;
-}
-.workspace:has(.scriptActions) .workBar {
-  box-shadow: none;
-  background: var(--canvas);
-}
-.workspace:has(.scriptActions) .workBar header .wrap {
-  min-height: 46px;
-  padding-inline-start: 16px;
-}
-.workspace:has(.scriptActions) .workBar .context {
-  display: none;
-}
-.workspace:has(.scriptActions) .workBar nav .wrap {
-  gap: 2px;
-  padding: 0 8px;
-}
-.workspace:has(.scriptActions) .workBar nav button {
-  font-size: 13px;
-  min-height: 32px;
-  border: 0;
-  border-radius: 7px;
-  color: var(--muted);
-}
-.workspace:has(.scriptActions) .workBar nav button.active {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 1px 3px #0001;
-}
-.workspace:has(.scriptActions) .workBar .num {
-  display: none;
-}
-@media (min-width: 1120px) {
-  .workspace:has(.scriptActions) .workBar nav {
-    position: absolute;
-    left: 24%;
-    top: 7px;
-    -webkit-app-region: no-drag;
-  }
-  .workspace:has(.scriptActions) .projectTitle {
-    max-width: 22%;
-  }
-}
-main.wrap:has(.scriptLayout) {
-  width: 100%;
-  padding: 0 12px 10px;
-  max-width: 1820px;
-}
 main:has(.scriptLayout) .scriptActions {
-  margin: 0;
+  margin: 0 0 0 auto;
   min-height: 38px;
   gap: 8px;
 }
@@ -103,16 +16,17 @@ main:has(.scriptLayout) .checkedStatus {
 }
 .scriptLayout {
   container-type: inline-size;
+  height: calc(100dvh - var(--bar-height));
+  display: flex;
+  flex-direction: column;
 }
 .readingDesk {
-  height: calc(100dvh - var(--bar-height) - 62px);
+  flex: 1;
   min-height: 350px;
   display: flex;
-  gap: 14px;
   position: relative;
 }
-.scriptLayout button,
-.scriptActions button {
+.readingDesk button {
   background: none;
   min-height: 30px;
   padding: 5px 9px;
@@ -124,14 +38,12 @@ main:has(.scriptLayout) .checkedStatus {
   color: var(--muted);
   line-height: 1.55;
 }
-.scriptLayout button.primary,
-.scriptActions button.primary {
-  color: var(--paper);
-  background: var(--ink);
+.readingDesk button.primary {
+  color: var(--on-primary);
+  background: var(--primary);
   padding-inline: 12px;
 }
-.scriptLayout button:hover:enabled,
-.scriptActions button:hover:enabled {
+.readingDesk button:hover:enabled {
   background: var(--hover);
   color: var(--ink);
 }
@@ -141,42 +53,15 @@ main:has(.scriptLayout) .checkedStatus {
   color: var(--accent);
   font-weight: 600;
 }
-.readControls {
-  height: 50px;
-  gap: 6px;
-  justify-content: center;
-}
-.readControls label {
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  width: min(385px, 34%);
-  background: var(--paper);
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  gap: 8px;
-  margin: auto;
-}
-.readControls input {
-  width: 100%;
-  min-width: 0;
-  background: none;
-  border: none;
-  padding: 7px 0;
-  font-size: 13px;
-  margin: 0;
-}
 .readingDesk > aside {
   display: flex;
   flex-direction: column;
-  flex: 0 0 16%;
-  min-width: 188px;
-  background: var(--canvas);
+  flex: 0 0 var(--directory-width);
+  padding-inline: 10px;
+  background: var(--pane);
   position: static;
   height: auto;
   max-height: none;
-  padding: 0;
   border: none;
 }
 .readingDesk > aside.referencePane {
@@ -309,7 +194,9 @@ main:has(.scriptLayout) .checkedStatus {
   max-width: none;
   background: var(--paper);
   border: 1px solid var(--divider);
-  border-radius: 14px;
+  border-block: 0;
+  border-radius: 0;
+  min-width: 0;
   scrollbar-width: thin;
   overscroll-behavior: contain;
 }
@@ -435,25 +322,18 @@ main:has(.scriptLayout) .checkedStatus {
     z-index: 3;
   }
 }
-@container (max-width:725px) {
-  .readingDesk > aside.readingIndex {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: min(255px, 100%);
-    box-shadow: 6px 0 20px #0001;
-    padding: 0 10px;
-    z-index: 3;
-  }
-  .readControls {
-    height: auto;
-    min-height: 50px;
-    gap: 2px;
-  }
-  .readControls label {
-    min-width: 135px;
-  }
+.narrowDesk > aside.readingIndex {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(255px, 100%);
+  box-shadow: 6px 0 20px #0001;
+  padding: 0 10px;
+  z-index: 3;
+}
+
+@container (max-width:810px) {
   .manuscriptRow,
   .readingDesk .sceneLine {
     grid-template-columns: 32px 1fr 34px;
@@ -462,24 +342,7 @@ main:has(.scriptLayout) .checkedStatus {
     font-size: 0;
   }
 }
-@media (max-width: 1080px) {
-  .workspace:has(.scriptActions) .workBar header .wrap {
-    padding-left: 48px;
-  }
-}
-.workspace:has(.scriptLayout) {
-  background: var(--canvas);
-  min-height: 100vh;
-}
-.workspace:has(.scriptLayout) .workBar nav button:not(.active) {
-  background: transparent;
-}
-.workspace:has(.scriptLayout) .workBar nav button:hover:enabled {
-  background: var(--hover);
-}
-.readControls .scriptActions {
-  margin-left: auto;
-}
+
 .readControls .scriptActions h1,
 .readControls .scriptActions .right {
   display: none;
@@ -488,35 +351,15 @@ main:has(.scriptLayout) .checkedStatus {
   color: var(--muted);
   background: none;
 }
-.readControls .checkedStatus {
-  max-width: 100px;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
+.scriptActions .shortStatus {
+  display: none;
 }
-.readControls label {
-  flex: 1;
-  max-width: 390px;
-}
-.readingDesk .reader .manuscriptHead {
-  margin: 0;
-}
-@container (max-width:1200px) {
-  .readControls .checkedStatus {
-    max-width: 66px;
+@container (max-width:1160px) {
+  .readControls .fullStatus {
+    display: none;
   }
-}
-@container (max-width:1050px) {
-  .readControls .scriptActions .tag {
-    max-width: 74px;
-    display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .readControls {
-    height: auto;
-    min-height: 50px;
+  .readControls .shortStatus {
+    display: inline;
   }
   .readControls .turnPage button {
     font-size: 0;
@@ -533,14 +376,44 @@ main:has(.scriptLayout) .checkedStatus {
 .referencePane .flagCard svg {
   vertical-align: middle;
 }
-.workspace:has(.scriptLayout) .workBar nav button.active {
-  color: var(--accent);
+
+@container (max-width: 1100px) {
+  .readControls .stageSearch {
+    flex-basis: 145px;
+  }
+  .readControls,
+  .readControls .turnPage,
+  main:has(.scriptLayout) .scriptActions {
+    gap: 3px;
+  }
+  .readControls button {
+    padding-inline: 6px;
+  }
 }
-.windows .workspace:not(:has(.aiDesk)) .workBar:has(+ main .scriptActions) header .wrap {
-  padding-right: 160px;
-}
-@media (min-width: 1120px) and (max-width: 1340px) {
-  .workspace:has(.scriptActions):has(.aiDesk) .workBar nav {
-    position: static;
+@container (max-width: 805px) {
+  .readControls {
+    padding-inline: 6px;
+  }
+  .readControls .scriptActions button.primary svg {
+    display: none;
+  }
+  .readControls .stageSearch {
+    flex-basis: 124px;
+  }
+  .readControls button[aria-pressed] {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .readControls .scriptActions .tag {
+    padding-inline: 0;
+  }
+  .readControls button {
+    min-width: 32px;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .readControls button.primary {
+    padding-inline: 7px;
   }
 }

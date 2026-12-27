@@ -11,6 +11,7 @@ import { Delivery } from '../features/delivery/Delivery.tsx'
 import '../shared/appearance/tokens.css'
 import './style.css'
 import '../features/review/review.css'
+import './stages.css'
 import '../features/production/manuscript.css'
 
 import { useProjects } from '../features/projects/useProjects.ts'
@@ -54,7 +55,6 @@ function App() {
     >
       <Workspace
         assistantOpen={!!p && desk.open}
-        reading={page === 'script'}
         items={projects}
         current={p?.id}
         busy={busy}
@@ -93,7 +93,7 @@ function App() {
         </div>
       )}
       {!showReview && (
-        <main className="wrap">
+        <main className={page === 'review' ? 'wrap' : 'stagePage'}>
           {!popup && msg}
           {archive && (
             <div className="alert">
@@ -104,6 +104,7 @@ function App() {
           {page === 'script' ? (
             <Script
               key={p.id + (archive?.id ?? p.plan!.head)}
+              position={session.scriptPosition}
               archived={!!archive}
               view={p}
               plan={archive ?? p.current.plan!}
