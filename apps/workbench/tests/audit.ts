@@ -52,6 +52,16 @@ const docs = readdirSync(join(root, 'docs'), { recursive: true, encoding: 'utf8'
   .filter((s) => s.endsWith('.md'))
   .map((s) => 'docs/' + s)
 const releaseDocs = ['packaging/README.md', '.agents/skills/desktop-release/SKILL.md']
+// 文件存在仍可能跳错章节。会话与发行入口应指向同一份收尾说明。
+const summary = '合入后汇报'
+assert(read('CONTRIBUTING.md').split(/\r?\n/).includes('## ' + summary), '协作指南缺少' + summary)
+for (const file of ['AGENTS.md', ...releaseDocs]) {
+  const target = resolve(root, 'CONTRIBUTING.md')
+  const linked = Array.from(read(file).matchAll(/\]\(([^)#]+)#([^)]+)\)/g)).some(
+    ([, path, anchor]) => anchor === summary && resolve(root, dirname(file), path) === target,
+  )
+  assert(linked, file + ' 缺少协作指南的' + summary + '入口')
+}
 for (const file of [
   ...docs,
   ...releaseDocs,
