@@ -105,7 +105,12 @@ export function WorkBar({ session, model, p }: { session: ProjectSession; model:
             )}
             <div className="right flex">
               {!!version.parent && (
-                <button onClick={() => compare(!diff)}>
+                <button
+                  onClick={() => {
+                    if (!diff) session.leaveReader()
+                    compare(!diff)
+                  }}
+                >
                   {diff ? <BookOpen /> : <History />}
                   {diff ? '全部内容' : '本轮变化'}
                 </button>

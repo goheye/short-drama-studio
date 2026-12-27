@@ -354,6 +354,10 @@ async function checkStages(p: Page) {
       await p.getByRole('button', { name: '本轮变化', exact: true }).click()
       await p.getByRole('button', { name: '全部内容', exact: true }).click()
       await p.locator('.recordMast').waitFor()
+      await p.getByRole('button', { name: '本轮变化', exact: true }).click()
+      await go('交付')
+      await go('改编设计')
+      await p.locator('.recordMast').waitFor()
     }
     await go('原剧理解')
     await p.locator('.reviewDirectory').waitFor({ state: 'attached' })

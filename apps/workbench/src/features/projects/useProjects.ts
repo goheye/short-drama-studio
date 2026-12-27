@@ -274,6 +274,7 @@ export function useProjects() {
     go,
     goPage,
     readPosition,
+    leaveReader,
     resume,
     scriptPosition,
     run,
